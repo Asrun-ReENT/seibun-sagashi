@@ -500,6 +500,7 @@ const TARGETS = [
   { id: "美容液",  label: "美容液",   role: "化粧水のあとに使う、目的を絞ったケア。今の手順に成分を足したいとき向けです。" },
   { id: "乳液",    label: "乳液",     role: "化粧水のあとに使い、水分と油分のバランスを整えるもの。" },
   { id: "クリーム", label: "クリーム", role: "お手入れの最後に使う油分多めのもの。うるおいを閉じ込める役割です。" },
+  { id: "シートマスク", label: "シートマスク", role: "顔にのせて使うシート状のパック。肌質・気になることに合う成分で候補を見ます。価格は1枚あたりでも表示します。" },
   { id: "リップケア", label: "リップケア", role: "唇に使う保湿・保護のケア。顔用の肌質・悩みではなく、保湿・保護成分のグループで候補を見ます。" },
   { id: "ハンドクリーム", label: "ハンドクリーム", role: "手に使う保湿・保護のケア。顔用の肌質・悩みではなく、保湿・保護成分のグループで候補を見ます。" }
 ];
@@ -554,10 +555,12 @@ const PRICE_CAPS = [
   { label: "〜5,000円", value: 5000 },
   { label: "〜10,000円", value: 10000 }
 ];
-const TYPE_ORDER = ["化粧水", "美容液", "乳液", "クリーム", "日焼け止め", "化粧下地", "ファンデーション", "フェイスパウダー", "クレンジング", "洗顔", "リップケア", "ハンドクリーム", "ボディソープ", "その他", "種類未判定", "シャンプー", "トリートメント", "ヘアケアその他"];
+const TYPE_ORDER = ["化粧水", "美容液", "乳液", "クリーム", "シートマスク", "日焼け止め", "化粧下地", "ファンデーション", "フェイスパウダー", "クレンジング", "洗顔", "リップケア", "ハンドクリーム", "ボディソープ", "その他", "種類未判定", "シャンプー", "トリートメント", "ヘアケアその他"];
 // ↑ ヘアケアの種類は並び順のためだけに入れている（おすすめ・種類の絞り込みには使わない。REC_TYPES を参照）
 // おすすめ候補の対象にする種類（日焼け止め・化粧下地などと「その他」は対象外）
 const REC_TYPES = ["化粧水", "美容液", "乳液", "クリーム"];
+// 「次に探しているもの」で選んだときだけ候補にする種類（おまかせには入れない。判定は REC_TYPES と同じ成分グループ）
+const REC_TYPES_EXTRA = ["シートマスク"];
 
 // 重なり判定から除く基剤・安定剤など
 const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール", "変性アルコール", "プロパンジオール", "ペンチレングリコール", "1,2-ヘキサンジオール",
@@ -627,6 +630,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
   };
   // 価格の上限に収まるか（上限なしなら常に true、価格不明は上限ありのとき除外）
   // 「価格帯で比べる」のときは上限価格を使わない（チップも隠れる。帯の範囲が絞り込みの代わり）
+  const nfkcS = function (s) { s = String(s || ""); return s.normalize ? s.normalize("NFKC") : s; };
   const mistOn = function () { return state.target === "化粧水" && !!state.mist; };
   const mistOk = function (p) { return !mistOn() || (state.mist === "mist" ? isMist(p) : !isMist(p)); };
   const capNow = function () { return state.priceMode === "cap" ? state.cap : null; };
@@ -653,7 +657,25 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     const txt = per >= 1 ? String(Math.round(per)) : (Math.round(per * 10) / 10).toFixed(1);
     return "約" + txt + "円/" + (m[2].toLowerCase() === "g" ? "g" : "ml");
   };
-  const unitBadge = function (p) { const u = unitPrice(p); return u ? '<span class="unit-price">' + esc(u) + "</span>" : ""; };
+  // シートマスク：代表価格の容量から「○枚」を取り出す（例 "30枚"→30、"26ml×7枚"→7）。取れなければ null
+  const sheetCount = function (p) {
+    const v = p.prices[0];
+    if (!v || !v.volume) return null;
+    const m = nfkcS(v.volume).match(/(\d+)\s*枚(?!.*\d+\s*枚)/);
+    const n = m ? parseInt(m[1], 10) : NaN;
+    return n > 0 ? n : null;
+  };
+  const sheetBadge = function (p) {
+    const yen = repPrice(p), n = sheetCount(p);
+    if (!yen || !n) return "";
+    const per = Math.round(yen / n);
+    return '<span class="unit-price">1枚あたり約' + per.toLocaleString() + "円</span>" +
+      '<span class="unit-price">毎日使うと月約' + (per * 30).toLocaleString() + "円</span>";
+  };
+  const unitBadge = function (p) {
+    if (p.type === "シートマスク") return sheetBadge(p);   // シートマスクは ml・g あたりではなく1枚あたり
+    const u = unitPrice(p); return u ? '<span class="unit-price">' + esc(u) + "</span>" : "";
+  };
   // コピー用の商品名：メーカー＋シリーズ＋商品名（後ろに含まれている語は重ねない）
   const copyName = function (p) {
     const parts = [p.maker, p.series, p.name].filter(function (x) { return x; });
@@ -1259,7 +1281,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
       analyzable.forEach(function (p) { p.ingredients.forEach(function (n) { usedIngs[n] = true; }); });
       const scoredAll = PRODUCTS
         .filter(function (p) { return !state.products[p._id] && !state.bad[p._id]; })
-        .filter(function (p) { return p._hasIng && REC_TYPES.indexOf(p.type) !== -1; })
+        .filter(function (p) { return p._hasIng && (REC_TYPES.indexOf(p.type) !== -1 || (REC_TYPES_EXTRA.indexOf(p.type) !== -1 && p.type === state.target)); })
         .filter(withinCap)
         .filter(function (p) { return !state.origin || p._origin === state.origin; })   // ブランドの出身（候補リストと価格帯の両方に効く）
         .filter(function (p) { return isAll || p.type === state.target; })
@@ -1379,7 +1401,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     $("sheetPrices").innerHTML = p.prices.length
       ? '<ul class="price-list">' + p.prices.map(function (v, i) {
           return "<li>" + esc(v.price || "価格不明") + " ／ " + esc(v.volume || "容量不明") + (i === 0 ? unitBadge(p) : "") + "</li>";
-        }).join("") + '<li class="pnote">価格は税込の目安です（掲載時点）。1ml／1gあたりの価格は先頭の価格・容量で計算しています。</li></ul>'
+        }).join("") + '<li class="pnote">価格は税込の目安です（掲載時点）。' + (p.type === "シートマスク" ? "1枚あたりの価格は先頭の価格・枚数で計算し、月の目安は1枚あたり×30日です。" : "1ml／1gあたりの価格は先頭の価格・容量で計算しています。") + '</li></ul>'
       : '<ul class="price-list"><li>価格・容量の情報はありません</li></ul>';
     sheetProduct = p;
     $("sheetOrigin").textContent = [p._origin && p._origin !== "不明" ? "出身：" + p._origin + "（メーカーからの目安）" : ""].filter(function (x) { return x; }).join("　／　");
@@ -1493,7 +1515,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     const cm = careMode();
     $("careNote").hidden = !cm;
     ["ageFieldset", "skinFieldset", "concernFieldset"].forEach(function (id) { $(id).hidden = !!cm; });
-    $("recSub").textContent = cm ? "保湿・保護のグループを多く含む順に最大3件（成分登録済みの" + state.target + "から）。注意されることが多い成分は表示だけで、候補からは除きません。タップすると全成分が見られます。" : REC_SUB_DEFAULT;
+    $("recSub").textContent = !cm && state.target === "シートマスク" ? "足りていない成分グループを多く含む順に最大3件（成分登録済みのシートマスクから）。価格は1枚あたりも表示します。タップすると全成分が見られます。" : cm ? "保湿・保護のグループを多く含む順に最大3件（成分登録済みの" + state.target + "から）。注意されることが多い成分は表示だけで、候補からは除きません。タップすると全成分が見られます。" : REC_SUB_DEFAULT;
     $("missingSub").textContent = cm ? state.target + "の保湿・保護のグループのうち、今の製品にどれも入っていないもの。" : MISSING_SUB_DEFAULT;
     const other = cm ? selectedProducts().filter(function (p) { return p.type !== state.target; }).length : 0;
     $("careIgnoreNote").hidden = !other;
