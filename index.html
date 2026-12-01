@@ -290,6 +290,12 @@
       <div class="target-guide" id="targetGuide" aria-live="polite"></div>
     </fieldset>
 
+    <fieldset id="mistFieldset" hidden>
+      <legend>化粧水のタイプ</legend>
+      <div class="chips" id="mistChips"></div>
+      <p class="muted-note" style="margin:6px 0 0;font-size:12px">製品名から判定した目安です。</p>
+    </fieldset>
+
     <fieldset>
       <legend>ブランドの出身</legend>
       <div class="chips" id="originChips"></div>
@@ -536,6 +542,11 @@ const BAND_WIDTH_DEFAULT = 1000;
 const ORIGIN_OPTS = [
   { label: "気にしない", value: null }, { label: "国内", value: "国内" }, { label: "韓国", value: "韓国" }, { label: "海外（韓国以外）", value: "海外" }
 ];
+// 化粧水のタイプ（「次に探しているもの」が化粧水のときだけ表示・適用。製品名からの目安で、絞り込み専用＝並び順には使わない）
+const MIST_OPTS = [
+  { label: "気にしない", value: "" }, { label: "ミスト", value: "mist" }, { label: "ミスト以外", value: "nonmist" }
+];
+function isMist(p) { return p.name.indexOf("ミスト") >= 0 || p.name.indexOf("スプレー") >= 0; }
 const PRICE_CAPS = [
   { label: "上限なし", value: null },
   { label: "〜1,000円", value: 1000 },
@@ -575,7 +586,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
   });
 
   const PAGE = 30; // 検索結果を一度に出す件数
-  const state = { age: null, skin: {}, concerns: {}, target: "all", products: {}, query: "", limit: PAGE, cap: null, origin: null,
+  const state = { age: null, skin: {}, concerns: {}, target: "all", products: {}, query: "", limit: PAGE, cap: null, origin: null, mist: "",
                   bad: {}, badQuery: "", badLimit: PAGE, excludeBad: true,
                   bandTarget: null,             // null のあいだは自動（今使っている製品の代表価格、なければ BAND_DEFAULT）
                   bandWidth: BAND_WIDTH_DEFAULT,
@@ -616,6 +627,8 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
   };
   // 価格の上限に収まるか（上限なしなら常に true、価格不明は上限ありのとき除外）
   // 「価格帯で比べる」のときは上限価格を使わない（チップも隠れる。帯の範囲が絞り込みの代わり）
+  const mistOn = function () { return state.target === "化粧水" && !!state.mist; };
+  const mistOk = function (p) { return !mistOn() || (state.mist === "mist" ? isMist(p) : !isMist(p)); };
   const capNow = function () { return state.priceMode === "cap" ? state.cap : null; };
   const withinCap = function (p) {
     const cap = capNow();
@@ -727,6 +740,11 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     });
     const cur = targetById(state.target);
     $("targetGuide").innerHTML = "<b>" + esc(cur.label) + "</b>：" + esc(cur.role);
+
+    // 化粧水のタイプ（単一選択。化粧水を選んでいるときだけ出す）
+    $("mistFieldset").hidden = state.target !== "化粧水";
+    const mc = $("mistChips"); mc.innerHTML = "";
+    MIST_OPTS.forEach(function (o) { mc.appendChild(chip(o.label, state.mist === o.value, function () { state.mist = o.value; state.limit = PAGE; render(); })); });
 
     // ブランドの出身（単一選択）
     const oc = $("originChips"); oc.innerHTML = "";
@@ -1133,6 +1151,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     const bad = badProducts();
     if (bad.length) tags.push("合わなかった製品 " + bad.length + "点");
     tags.push("探しているもの：" + tgt.label);
+    if (mistOn()) tags.push("化粧水のタイプ：" + (state.mist === "mist" ? "ミスト" : "ミスト以外"));
     if (state.origin) tags.push("出身：" + (state.origin === "海外" ? "海外（韓国以外）" : state.origin));
     if (capNow() != null) tags.push("上限価格：〜" + state.cap.toLocaleString() + "円");
     $("condSummary").innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
@@ -1244,6 +1263,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
         .filter(withinCap)
         .filter(function (p) { return !state.origin || p._origin === state.origin; })   // ブランドの出身（候補リストと価格帯の両方に効く）
         .filter(function (p) { return isAll || p.type === state.target; })
+        .filter(mistOk)   // 化粧水のタイプ（化粧水のときだけ。候補リスト・価格帯・本命のすべてに効く）
         .map(function (p) {
           const covered = lookFor.filter(function (d) {
             return ING_GROUPS[d.gid].ings.some(function (n) { return p.ingredients.indexOf(n) !== -1; });
@@ -1279,6 +1299,8 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
         rArea.innerHTML = exclNote + '<div class="empty-note">' + (isAll ? "" : esc(tgt.label) + "の中には、") +
           "足りていない成分を含む候補がデータ内にありませんでした。" + (isAll ? "" : "「おまかせ」にすると他の種類からも探せます。") +
           (capNow() != null ? "上限価格を上げると見つかることがあります。" : "") +
+          (state.origin ? "ブランドの出身を「気にしない」にすると見つかることがあります。" : "") +
+          (mistOn() ? "化粧水のタイプを「気にしない」にすると見つかることがあります。" : "") +
           (excludedN ? "「合わない可能性のある成分を含む製品を除く」を外すと、外した製品も候補に戻ります。" : "") + "</div>";
       } else {
         if (exclNote) rArea.insertAdjacentHTML("beforeend", exclNote);
