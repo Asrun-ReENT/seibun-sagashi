@@ -304,6 +304,7 @@
     ※ 「香りが強いものは避けたい」は成分の「香料」の表示の有無で並べ替えます。香りの強さそのものは判定できません。<br />
     ※ 価格は税込の目安です（掲載時点のもの）。表示と成分の事実を並べたもので、製品の効果・効能を示すものではありません。髪や頭皮に合うかどうかは個人差があります。
   </footer>
+  <p id="dataUpdated" style="margin:6px 2px 0;font-size:11.5px;color:var(--muted);text-align:right"></p>
 </div>
 
 <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
@@ -792,6 +793,27 @@ const PRICE_CAPS = [
   function render() { buildInputs(); renderResults(); }
   $("productSearch").addEventListener("input", function (e) { state.query = e.target.value; state.plimit = PAGE; buildProductList(); });
   render();
+})();
+</script>
+<script>
+// データ最終更新：データファイルの Last-Modified（同じサイトへの HEAD リクエスト）を日本時間で表示。取れなければ何も出さない
+(function () {
+  var files = ["products-hair.js"];
+  var el = document.getElementById("dataUpdated");
+  if (!el || typeof fetch !== "function") return;
+  Promise.all(files.map(function (f) {
+    return fetch(f, { method: "HEAD", cache: "no-cache" }).then(function (r) {
+      var lm = r.ok ? r.headers.get("Last-Modified") : null;
+      var d = lm ? new Date(lm) : null;
+      return d && !isNaN(d.getTime()) ? d : null;
+    }).catch(function () { return null; });
+  })).then(function (ds) {
+    var ok = ds.filter(Boolean);
+    if (!ok.length) return;
+    var j = new Date(Math.max.apply(null, ok) + 9 * 60 * 60 * 1000);   // 日本時間（UTC+9）。端末の時間帯に左右されないよう UTC の値で読む
+    el.textContent = "データ最終更新：" + (j.getUTCMonth() + 1) + "月" + j.getUTCDate() + "日 " +
+      ("0" + j.getUTCHours()).slice(-2) + ":" + ("0" + j.getUTCMinutes()).slice(-2);
+  });
 })();
 </script>
 </body>
