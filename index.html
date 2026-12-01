@@ -158,6 +158,14 @@
   .budget-totals-top { margin: 4px 0 6px; }
   .budget-totals-top .budget-total { margin-top: 0; }
   .budget-left { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+  /* 予算配分のスライダーだけ短く（左右に約2割ずつ余白。余白からはふつうにスクロールできる） */
+  #budgetArea .band-range { display: block; width: 60%; margin: 10px auto 2px; }
+  /* 予算配分モードの合計バー（画面下部に固定） */
+  .budget-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -2px 10px rgba(0,0,0,.08);
+    font: inherit; font-size: 12.5px; line-height: 1.45; font-weight: 800; color: var(--ink); text-align: center; cursor: pointer; width: 100%; border-left: 0; border-right: 0; border-bottom: 0; }
+  .budget-bar.over { color: var(--rose); }
+  body.has-budget-bar { padding-bottom: 64px; }
   .budget-reset { margin-top: 8px; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
   .band-slot { margin-top: 12px; }
   .band-slot h4 { margin: 0 0 6px; font-size: 14px; font-weight: 800; }
@@ -449,6 +457,7 @@
 </div>
 
 <!-- 全成分シート -->
+<button type="button" class="budget-bar" id="budgetBar" hidden aria-label="予算配分の先頭へ移動"></button>
 <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
   <div class="sheet-inner">
     <div class="sheet-head">
@@ -1403,7 +1412,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
   // 上限価格と「次に探しているもの」は使わない
   let budgetData = null;
   function budgetNote(msg) {
-    budgetData = null;
+    budgetData = null; budgetBarReady = false; updateBudgetBar();
     budgetChipsDraw();
     $("budgetArea").innerHTML = '<div class="empty-note">' + esc(msg) + "</div>";
   }
@@ -1485,7 +1494,14 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     if (!rs.length && amount > 0) box.innerHTML = '<div class="empty-note">この配分では候補がありません。</div>';
   }
   // 合計の2行（配分額の合計／候補の合計）。ブロックの先頭と下部の両方に同じものを出す
-  let budgetFirst = {};   // 種類→1件目の候補の代表価格（候補なしは0）
+  let budgetFirst = {};
+  // 合計バー：予算配分モードで、合計が出ているとき（budgetBarReady）だけ。詳細シートが開いているあいだは隠す
+  let budgetBarReady = false;
+  function updateBudgetBar() {
+    const show = state.priceMode === "budget" && budgetBarReady && !sheet.open;
+    $("budgetBar").hidden = !show;
+    document.body.classList.toggle("has-budget-bar", show);
+  }   // 種類→1件目の候補の代表価格（候補なしは0）
   function budgetTotalLine() {
     const a = budgetAlloc();
     const total = REC_TYPES.reduce(function (s, t) { return s + (a[t] || 0); }, 0), diff = total - state.budgetTotal;
@@ -1494,6 +1510,12 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
       (diff > 0 ? "（" + diff.toLocaleString() + "円オーバー）" : diff < 0 ? "（残り " + (-diff).toLocaleString() + "円）" : "");
     const line2 = "候補の合計 " + picked.toLocaleString() + "円" +
       (pdiff > 0 ? "（" + pdiff.toLocaleString() + "円オーバー）" : "（予算まで あと " + (-pdiff).toLocaleString() + "円）");
+    const bar = $("budgetBar");
+    bar.className = "budget-bar" + (pdiff > 0 ? " over" : "");
+    // 2行になるときは「（」の前で折り返す
+    bar.innerHTML = "候補の合計 " + picked.toLocaleString() + "円 ／ 予算 " + state.budgetTotal.toLocaleString() + "円<wbr>" +
+      (pdiff > 0 ? "（" + pdiff.toLocaleString() + "円オーバー）" : pdiff === 0 ? "（予算いっぱいです）" : "（あと " + (-pdiff).toLocaleString() + "円）");
+    budgetBarReady = true; updateBudgetBar();
     ["Top", "Bottom"].forEach(function (pos) {
       const e1 = $("budgetTotal" + pos), e2 = $("budgetPicked" + pos);
       if (!e1 || !e2) return;
@@ -1505,7 +1527,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     budgetChipsDraw();
     const area = $("budgetArea"); area.innerHTML = "";
     const d = budgetData;
-    if (!d.sum) { area.innerHTML = '<div class="ok-note">不足している成分はありませんでした。</div>'; return; }
+    if (!d.sum) { area.innerHTML = '<div class="ok-note">不足している成分はありませんでした。</div>'; budgetBarReady = false; updateBudgetBar(); return; }
     const alloc = budgetAlloc();
     budgetFirst = {};
     area.insertAdjacentHTML("beforeend", '<div class="budget-totals-top"><p class="budget-total" id="budgetTotalTop"></p><p class="budget-total" id="budgetPickedTop"></p></div>');
@@ -1597,10 +1619,13 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
         }).join("")
       : '<li style="border:0;padding:0"><p class="pending-note">成分調査中です。全成分はまだ登録されていません。</p></li>';
     if (typeof sheet.showModal === "function") sheet.showModal(); else sheet.setAttribute("open", "");
+    updateBudgetBar();
   }
   function closeSheet() { if (typeof sheet.close === "function") sheet.close(); else sheet.removeAttribute("open"); }
   $("sheetClose").addEventListener("click", closeSheet);
   sheet.addEventListener("click", function (e) { if (e.target === sheet) closeSheet(); }); // 背景タップで閉じる
+  sheet.addEventListener("close", updateBudgetBar);   // 閉じたら合計バーを戻す（Esc で閉じたときも）
+  $("budgetBar").addEventListener("click", function () { $("budgetBlock").scrollIntoView({ behavior: "smooth", block: "start" }); });
 
   // ---------- 件数表示 ----------
   (function () {
@@ -1670,6 +1695,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     const band = state.priceMode === "band";
     $("bandBlock").hidden = !band;
     $("budgetBlock").hidden = state.priceMode !== "budget";   // 予算配分は、下の候補リストを置き換えない
+    updateBudgetBar();
     $("recBlock").hidden = band;
     $("capFieldset").hidden = state.priceMode !== "cap";
     Array.prototype.forEach.call($("priceMode").querySelectorAll("button"), function (b) {
