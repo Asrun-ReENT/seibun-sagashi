@@ -148,6 +148,13 @@
   .band-width { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   .band-width .lbl { font-size: 12.5px; color: var(--muted); font-weight: 700; }
   .band-now { margin: 8px 0 0; font-size: 13.5px; font-weight: 700; }
+  .budget-row { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+  .budget-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 800; }
+  .budget-head b { color: var(--accent); font-size: 16px; }
+  .budget-sub { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
+  .budget-total { margin: 10px 0 0; font-size: 14px; font-weight: 800; }
+  .budget-total.over { color: var(--rose); }
+  .budget-reset { margin-top: 8px; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
   .band-slot { margin-top: 12px; }
   .band-slot h4 { margin: 0 0 6px; font-size: 14px; font-weight: 800; }
   .result-block:last-child { margin-bottom: 0; }
@@ -395,6 +402,14 @@
       <p class="sub">タップすると全成分が見られます。</p>
       <div id="currentArea"></div>
     </div>
+
+    <!-- 予算配分（上の表示とは別の見せ方。肌質・気になることと、成分登録済みの使っている製品がそろったときだけ出す） -->
+    <div class="result-block" id="budgetBlock" hidden>
+      <h3><span class="dot dot-rec"></span>予算配分</h3>
+      <p class="sub">判定で出た不足の大きさに応じて、予算を種類ごとに振り分けた目安です。「次に探しているもの」に関係なく、化粧水・美容液・乳液・クリームの4種類で配分します。上限価格は使わず、配分額を上限にして候補を1件ずつ出します。</p>
+      <div class="chips" id="budgetChips"></div>
+      <div id="budgetArea"></div>
+    </div>
   </section>
 
   <!-- ============ 成分名で探す（おすすめの流れとは別の枠） ============ -->
@@ -559,6 +574,9 @@ const TYPE_ORDER = ["化粧水", "美容液", "乳液", "クリーム", "シー�
 // ↑ ヘアケアの種類は並び順のためだけに入れている（おすすめ・種類の絞り込みには使わない。REC_TYPES を参照）
 // おすすめ候補の対象にする種類（日焼け止め・化粧下地などと「その他」は対象外）
 const REC_TYPES = ["化粧水", "美容液", "乳液", "クリーム"];
+// 予算配分：合計予算の選択肢（円）と初期値、配分の刻み
+const BUDGETS = [5000, 8000, 10000, 15000, 20000];
+const BUDGET_DEFAULT = 10000, BUDGET_STEP = 100;
 // 「次に探しているもの」で選んだときだけ候補にする種類（おまかせには入れない。判定は REC_TYPES と同じ成分グループ）
 const REC_TYPES_EXTRA = ["シートマスク"];
 
@@ -593,7 +611,8 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
                   bad: {}, badQuery: "", badLimit: PAGE, excludeBad: true,
                   bandTarget: null,             // null のあいだは自動（今使っている製品の代表価格、なければ BAND_DEFAULT）
                   bandWidth: BAND_WIDTH_DEFAULT,
-                  priceMode: "cap" };          // "cap"＝上限価格で絞る（初期）／"band"＝価格帯で比べる
+                  priceMode: "cap",
+                  budget: BUDGET_DEFAULT, budgetAlloc: null, budgetSig: "" };   // budgetAlloc：スライダーで動かした配分（null は成分基準）          // "cap"＝上限価格で絞る（初期）／"band"＝価格帯で比べる
 
   const $ = function (id) { return document.getElementById(id); };
   const esc = function (s) {
@@ -1043,6 +1062,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
   // ---------- リップケア・ハンドクリームの専用モード ----------
   // 候補：その種類（成分登録済み）。並び順：①含む保湿・保護グループの数（多い順）②使っている製品との重なり（少ない順）③当たった成分名の数（多い順）
   function renderCare() {
+    $("budgetBlock").hidden = true;   // 予算配分は顔用4種類の判定なので、専用モードでは出さない
     const cm = careMode(), tgt = targetById(state.target), label = tgt.label;
     const chosen = selectedProducts().filter(function (p) { return p.type === state.target; });
     const analyzable = chosen.filter(function (p) { return p._hasIng; });
@@ -1366,6 +1386,110 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
           esc(reg.length ? reg.join("・") : "なし") + "</p>"));
       });
     }
+    renderBudget(desired, analyzable, missing, excluding, hasSuspect);
+  }
+
+  // ---------- 予算配分 ----------
+  // 不足の大きさ＝その種類の候補で補える「足りない成分グループ」の数（最も多く補える候補の数）。
+  // 候補の条件はおすすめ候補と同じ（合わない可能性のある成分の除外・出身・化粧水のタイプ）。上限価格と「次に探しているもの」は使わない
+  let budgetData = null;
+  function renderBudget(desired, analyzable, missing, excluding, hasSuspect) {
+    const blk = $("budgetBlock");
+    if (careMode() || !desired.length || !analyzable.length) { blk.hidden = true; budgetData = null; return; }
+    blk.hidden = false;
+    const usedIngs = {};
+    analyzable.forEach(function (p) { p.ingredients.forEach(function (n) { usedIngs[n] = true; }); });
+    const byType = {};
+    REC_TYPES.forEach(function (t) { byType[t] = []; });
+    PRODUCTS.forEach(function (p) {
+      if (!p._hasIng || !byType[p.type] || state.products[p._id] || state.bad[p._id]) return;
+      if (state.origin && p._origin !== state.origin) return;
+      if (p.type === "化粧水" && !mistOk(p)) return;
+      if (excluding && hasSuspect(p)) return;
+      const covered = missing.filter(function (d) { return ING_GROUPS[d.gid].ings.some(function (n) { return p.ingredients.indexOf(n) !== -1; }); });
+      if (!covered.length) return;
+      const ings = [];
+      covered.forEach(function (d) { ING_GROUPS[d.gid].ings.forEach(function (n) { if (p.ingredients.indexOf(n) !== -1 && ings.indexOf(n) === -1) ings.push(n); }); });
+      const over = p.ingredients.filter(function (n, i) { return usedIngs[n] && BASE_INGS.indexOf(n) === -1 && p.ingredients.indexOf(n) === i; });
+      byType[p.type].push({ p: p, covered: covered, ings: ings, over: over });
+    });
+    REC_TYPES.forEach(function (t) {
+      byType[t].sort(function (a, b) { return (b.covered.length - a.covered.length) || (a.over.length - b.over.length) || (b.ings.length - a.ings.length); });
+    });
+    const need = REC_TYPES.map(function (t) { return byType[t].reduce(function (m, r) { return Math.max(m, r.covered.length); }, 0); });
+    const sum = need.reduce(function (a, b) { return a + b; }, 0);
+    // 成分基準の配分：予算×（不足÷不足の合計）を100円単位に四捨五入し、端数は不足が一番大きい種類に寄せる
+    const base = REC_TYPES.map(function (t, i) { return sum ? Math.round(state.budget * need[i] / sum / BUDGET_STEP) * BUDGET_STEP : 0; });
+    if (sum) {
+      const top = need.indexOf(Math.max.apply(null, need));
+      base[top] += state.budget - base.reduce(function (a, b) { return a + b; }, 0);
+    }
+    // 予算・不足が変わったら成分基準に戻す（スライダーで動かした配分は、同じ条件のあいだだけ保つ）
+    const sig = state.budget + "|" + need.join(",") + "|" + missing.map(function (d) { return d.gid; }).join(",");
+    if (sig !== state.budgetSig) { state.budgetSig = sig; state.budgetAlloc = null; }
+    budgetData = { byType: byType, need: need, sum: sum, base: base };
+    drawBudget();
+  }
+  function budgetAlloc() { return state.budgetAlloc || budgetData.base.slice(); }
+  function budgetPick(i, amount) {
+    if (!(amount > 0)) return null;
+    return budgetData.byType[REC_TYPES[i]].filter(function (r) { const n = repPrice(r.p); return n != null && n <= amount; })[0] || null;
+  }
+  function budgetCard(r) {
+    return card(r.p, r.p._id === honmeiId ? '<span class="honmei-mark">本命のおすすめ</span>' : "",
+      '<p class="reason"><b>' + esc(r.ings.join("・")) + "</b> が入っています。</p>" +
+      '<p class="reason" style="font-size:12px;color:var(--muted);margin-top:0">該当グループ：' + esc(r.covered.map(groupLabel).join("・")) + "</p>");
+  }
+  function budgetSlot(i, amount) {
+    const box = $("budgetSlot" + i); box.innerHTML = "";
+    const r = budgetPick(i, amount);
+    if (r) box.appendChild(budgetCard(r));
+    else if (amount > 0) box.innerHTML = '<div class="empty-note">この配分では候補がありません。</div>';
+  }
+  function budgetTotal() {
+    const total = budgetAlloc().reduce(function (a, b) { return a + b; }, 0), diff = total - state.budget;
+    const el = $("budgetTotal");
+    el.className = "budget-total" + (diff > 0 ? " over" : "");
+    el.textContent = "合計 " + total.toLocaleString() + "円 ／ 予算 " + state.budget.toLocaleString() + "円" +
+      (diff > 0 ? "（" + diff.toLocaleString() + "円オーバー）" : diff < 0 ? "（残り " + (-diff).toLocaleString() + "円）" : "");
+  }
+  function drawBudget() {
+    const bc = $("budgetChips"); bc.innerHTML = "";
+    BUDGETS.forEach(function (v) {
+      bc.appendChild(chip(v.toLocaleString() + "円", state.budget === v, function () { state.budget = v; state.budgetAlloc = null; render(); }));
+    });
+    const area = $("budgetArea"); area.innerHTML = "";
+    const d = budgetData;
+    if (!d.sum) { area.innerHTML = '<div class="ok-note">不足している成分はありませんでした。</div>'; return; }
+    const alloc = budgetAlloc();
+    REC_TYPES.forEach(function (t, i) {
+      const row = document.createElement("div"); row.className = "budget-row";
+      if (!d.need[i]) {
+        row.innerHTML = '<div class="budget-head"><span>' + esc(t) + "</span><b>0円</b></div>" +
+          '<p class="budget-sub">今の製品で足りています。</p>';
+        area.appendChild(row); return;
+      }
+      row.innerHTML = '<div class="budget-head"><span>' + esc(t) + '</span><b id="budgetAmt' + i + '"></b></div>' +
+        '<p class="budget-sub">補える足りない成分グループ：最大 ' + d.need[i] + "件</p>" +
+        '<input type="range" class="band-range" id="budgetRange' + i + '" min="0" max="' + state.budget + '" step="' + BUDGET_STEP + '" aria-label="' + esc(t) + 'の配分（0〜' + state.budget.toLocaleString() + '円）" />' +
+        '<div id="budgetSlot' + i + '"></div>';
+      area.appendChild(row);
+      const rg = $("budgetRange" + i);
+      rg.value = String(alloc[i]);
+      $("budgetAmt" + i).textContent = alloc[i].toLocaleString() + "円";
+      budgetSlot(i, alloc[i]);
+      rg.addEventListener("input", function () {
+        const a = budgetAlloc(); a[i] = parseInt(rg.value, 10) || 0; state.budgetAlloc = a;
+        $("budgetAmt" + i).textContent = a[i].toLocaleString() + "円";
+        budgetSlot(i, a[i]); budgetTotal();   // ほかの種類の配分は変えない
+      });
+    });
+    const tot = document.createElement("p"); tot.id = "budgetTotal"; area.appendChild(tot);
+    budgetTotal();
+    const reset = document.createElement("button");
+    reset.type = "button"; reset.className = "budget-reset"; reset.textContent = "成分基準に戻す";
+    reset.addEventListener("click", function () { state.budgetAlloc = null; drawBudget(); });
+    area.appendChild(reset);
   }
 
   // ---------- 全成分シート ----------
