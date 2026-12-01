@@ -154,6 +154,10 @@
   .budget-sub { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
   .budget-total { margin: 10px 0 0; font-size: 14px; font-weight: 800; }
   .budget-total.over { color: var(--rose); }
+  .budget-total + .budget-total { margin-top: 2px; }
+  .budget-totals-top { margin: 4px 0 6px; }
+  .budget-totals-top .budget-total { margin-top: 0; }
+  .budget-left { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
   .budget-reset { margin-top: 8px; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
   .band-slot { margin-top: 12px; }
   .band-slot h4 { margin: 0 0 6px; font-size: 14px; font-weight: 800; }
@@ -377,7 +381,7 @@
     <!-- 予算配分（下の候補リストとは別の見せ方。置き換えではない） -->
     <div class="result-block" id="budgetBlock" hidden>
       <h3><span class="dot dot-rec"></span>予算配分</h3>
-      <p class="sub">判定で出た不足の大きさに応じて、予算を種類ごとに振り分けた目安です。「次に探しているもの」に関係なく、化粧水・美容液・乳液・クリームの4種類で一括で配分します。上限価格は使わず、配分額を上限にして種類ごとに候補を1件出します。</p>
+      <p class="sub">判定で出た不足の大きさに応じて、予算を種類ごとに振り分けた目安です。「次に探しているもの」に関係なく、化粧水・美容液・乳液・クリームの4種類で一括で配分します。上限価格は使わず、配分額を上限にして種類ごとに候補を最大3件出します（「あと ○円」と「候補の合計」は、各種類の1件目で計算します）。</p>
       <div class="chips" id="budgetChips"></div>
       <div id="budgetArea"></div>
     </div>
@@ -1469,19 +1473,33 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
   function budgetSlot(i, amount) {
     const box = $("budgetSlot" + i); box.innerHTML = "";
     const rs = budgetPick(REC_TYPES[i], amount);
+    // 1件目の候補の代表価格と、配分額との差（ほかの候補は計算に入れない）
+    const first = rs.length ? repPrice(rs[0].p) : 0;
+    budgetFirst[REC_TYPES[i]] = first;
+    const left = $("budgetLeft" + i);
+    if (left) left.textContent = rs.length ? "候補 " + first.toLocaleString() + "円（あと " + (amount - first).toLocaleString() + "円）" : "";
     rs.forEach(function (r, k) {
       if (k === 1) box.insertAdjacentHTML("beforeend", '<p class="rank-sub">ほかの候補</p>');
       box.appendChild(budgetCard(r, k === 0));
     });
     if (!rs.length && amount > 0) box.innerHTML = '<div class="empty-note">この配分では候補がありません。</div>';
   }
+  // 合計の2行（配分額の合計／候補の合計）。ブロックの先頭と下部の両方に同じものを出す
+  let budgetFirst = {};   // 種類→1件目の候補の代表価格（候補なしは0）
   function budgetTotalLine() {
     const a = budgetAlloc();
     const total = REC_TYPES.reduce(function (s, t) { return s + (a[t] || 0); }, 0), diff = total - state.budgetTotal;
-    const el = $("budgetTotalLine");
-    el.className = "budget-total" + (diff > 0 ? " over" : "");
-    el.textContent = "合計 " + total.toLocaleString() + "円 ／ 予算 " + state.budgetTotal.toLocaleString() + "円" +
+    const picked = REC_TYPES.reduce(function (s, t) { return s + (budgetFirst[t] || 0); }, 0), pdiff = picked - state.budgetTotal;
+    const line1 = "合計 " + total.toLocaleString() + "円 ／ 予算 " + state.budgetTotal.toLocaleString() + "円" +
       (diff > 0 ? "（" + diff.toLocaleString() + "円オーバー）" : diff < 0 ? "（残り " + (-diff).toLocaleString() + "円）" : "");
+    const line2 = "候補の合計 " + picked.toLocaleString() + "円" +
+      (pdiff > 0 ? "（" + pdiff.toLocaleString() + "円オーバー）" : "（予算まで あと " + (-pdiff).toLocaleString() + "円）");
+    ["Top", "Bottom"].forEach(function (pos) {
+      const e1 = $("budgetTotal" + pos), e2 = $("budgetPicked" + pos);
+      if (!e1 || !e2) return;
+      e1.className = "budget-total" + (diff > 0 ? " over" : ""); e1.textContent = line1;
+      e2.className = "budget-total" + (pdiff > 0 ? " over" : ""); e2.textContent = line2;
+    });
   }
   function drawBudget() {
     budgetChipsDraw();
@@ -1489,6 +1507,8 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     const d = budgetData;
     if (!d.sum) { area.innerHTML = '<div class="ok-note">不足している成分はありませんでした。</div>'; return; }
     const alloc = budgetAlloc();
+    budgetFirst = {};
+    area.insertAdjacentHTML("beforeend", '<div class="budget-totals-top"><p class="budget-total" id="budgetTotalTop"></p><p class="budget-total" id="budgetPickedTop"></p></div>');
     REC_TYPES.forEach(function (t, i) {
       const row = document.createElement("div"); row.className = "budget-row";
       if (!d.need[t]) {
@@ -1497,6 +1517,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
         area.appendChild(row); return;
       }
       row.innerHTML = '<div class="budget-head"><span>' + esc(t) + '</span><b id="budgetAmt' + i + '"></b></div>' +
+        '<p class="budget-left" id="budgetLeft' + i + '"></p>' +
         '<p class="budget-sub">補える足りない成分グループ：最大 ' + d.need[t] + "件</p>" +
         '<input type="range" class="band-range" id="budgetRange' + i + '" min="0" max="' + state.budgetTotal + '" step="' + BUDGET_STEP + '" aria-label="' + esc(t) + 'の配分（0〜' + state.budgetTotal.toLocaleString() + '円）" />' +
         '<div id="budgetSlot' + i + '"></div>';
@@ -1511,7 +1532,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
         budgetSlot(i, a[t]); budgetTotalLine();   // ほかの種類の配分は変えない
       });
     });
-    const tot = document.createElement("p"); tot.id = "budgetTotalLine"; area.appendChild(tot);
+    area.insertAdjacentHTML("beforeend", '<p class="budget-total" id="budgetTotalBottom"></p><p class="budget-total" id="budgetPickedBottom"></p>');
     budgetTotalLine();
     const reset = document.createElement("button");
     reset.type = "button"; reset.className = "budget-reset"; reset.textContent = "成分基準に戻す";
