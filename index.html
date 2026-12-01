@@ -359,6 +359,28 @@
     </fieldset>
   </section>
 
+  <!-- ============ 成分名で探す（おすすめの流れとは別の枠。条件エリアの最後＝結果の直前に置く） ============ -->
+  <section class="panel" aria-label="成分名で探す">
+    <h2>成分名で探す</h2>
+    <p class="lead">上の条件やおすすめとは別に、成分名だけで製品を探せます。成分名の一部を入れると、その文字を含む成分が入った製品が出ます（例：「セラミド」→セラミドNP・セラミドAPなど）。</p>
+
+    <fieldset>
+      <label class="sub-label" for="ingSearch" style="margin-top:0">成分名</label>
+      <div class="search-box">
+        <input type="search" id="ingSearch" placeholder="成分名の一部（例：セラミド、ナイアシンアミド）" autocomplete="off" enterkeyhint="search" />
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>SPF・PA</legend>
+      <div class="chips" id="ingSpfChips"></div>
+    </fieldset>
+
+    <p class="ing-note" id="ingScopeNote"></p>
+    <p class="ing-note" id="ingSpfNote"></p>
+    <div id="ingArea" aria-live="polite" style="margin-top:10px"></div>
+  </section>
+
   <!-- ============ 結果 ============ -->
   <section class="panel" aria-label="結果" aria-live="polite">
     <h2>成分で見た結果</h2>
@@ -400,13 +422,13 @@
       <div id="badArea"></div>
     </div>
 
-    <div class="result-block">
+    <div class="result-block" id="missingBlock">
       <h3><span class="dot dot-missing"></span>足りていない成分</h3>
       <p class="sub" id="missingSub">気になること・肌質に対応する成分グループのうち、今の製品にどれも入っていないもの。</p>
       <div id="missingArea"></div>
     </div>
 
-    <div class="result-block">
+    <div class="result-block" id="overlapBlock">
       <h3><span class="dot dot-overlap"></span>重なっている成分</h3>
       <p class="sub">今の製品のうち2つ以上に入っている成分（水・BG・防腐剤・香料などのベースになる成分は除く）。</p>
       <div id="overlapArea"></div>
@@ -419,33 +441,11 @@
       <div id="recArea"></div>
     </div>
 
-    <div class="result-block">
+    <div class="result-block" id="currentBlock">
       <h3>今の製品</h3>
       <p class="sub">タップすると全成分が見られます。</p>
       <div id="currentArea"></div>
     </div>
-  </section>
-
-  <!-- ============ 成分名で探す（おすすめの流れとは別の枠） ============ -->
-  <section class="panel" aria-label="成分名で探す">
-    <h2>成分名で探す</h2>
-    <p class="lead">上の条件やおすすめとは別に、成分名だけで製品を探せます。成分名の一部を入れると、その文字を含む成分が入った製品が出ます（例：「セラミド」→セラミドNP・セラミドAPなど）。</p>
-
-    <fieldset>
-      <label class="sub-label" for="ingSearch" style="margin-top:0">成分名</label>
-      <div class="search-box">
-        <input type="search" id="ingSearch" placeholder="成分名の一部（例：セラミド、ナイアシンアミド）" autocomplete="off" enterkeyhint="search" />
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>SPF・PA</legend>
-      <div class="chips" id="ingSpfChips"></div>
-    </fieldset>
-
-    <p class="ing-note" id="ingScopeNote"></p>
-    <p class="ing-note" id="ingSpfNote"></p>
-    <div id="ingArea" aria-live="polite" style="margin-top:10px"></div>
   </section>
 
   <footer class="note">
@@ -1696,7 +1696,11 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     $("bandBlock").hidden = !band;
     $("budgetBlock").hidden = state.priceMode !== "budget";   // 予算配分は、下の候補リストを置き換えない
     updateBudgetBar();
-    $("recBlock").hidden = band;
+    // 予算配分のときは、候補がブロックの中で完結するので、下の結果（足りていない成分・重なっている成分・おすすめ候補・今の製品）を隠す。
+    // 合わない可能性のある成分は残す（除外のオン・オフがあるため）。計算はどのモードでも同じように行う
+    const budget = state.priceMode === "budget";
+    $("recBlock").hidden = band || budget;
+    ["missingBlock", "overlapBlock", "currentBlock"].forEach(function (id) { $(id).hidden = budget; });
     $("capFieldset").hidden = state.priceMode !== "cap";
     Array.prototype.forEach.call($("priceMode").querySelectorAll("button"), function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-mode") === state.priceMode ? "true" : "false");
