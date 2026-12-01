@@ -268,6 +268,7 @@
     <p>条件と今使っている製品を選ぶと、成分が入っているかどうかで比べた結果が下に出ます。入力した内容はこの端末の中だけで処理し、外部には送信しません。</p>
     <div class="sample-banner">実在製品のデータ（2026-11-18〜24確認。リニューアルで変わることがあります）</div>
     <p class="count-line" id="countLine"></p>
+    <p id="dataUpdated" style="margin:2px 0 0;font-size:11.5px;color:var(--muted);text-align:right"></p>
   </header>
 
   <!-- ============ 入力 ============ -->
@@ -441,7 +442,6 @@
     ※ 結果は「その成分が配合されているか」を示すもので、製品の効果・効能を示すものではありません。<br />
     ※ 肌に合うかどうかは個人差があります。気になる症状があるときは皮ふ科などの専門家に相談してください。
   </footer>
-  <p id="dataUpdated" style="margin:6px 2px 0;font-size:11.5px;color:var(--muted);text-align:right"></p>
 </div>
 
 <!-- 全成分シート -->
@@ -1448,20 +1448,32 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     drawBudget();
   }
   function budgetAlloc() { return state.budgetAlloc || Object.assign({}, budgetData.base); }
+  // 配分額以下の候補を最大 BUDGET_PICKS 件。並び：①補えるグループ数（多い順）②代表価格（高い順＝配分額に下から近いもの）
+  // ③使っている製品との重なり（少ない順）④成分名の数（多い順）。本命の判定やおすすめの並びとは別で、予算配分の中だけの並び
+  const BUDGET_PICKS = 3;
   function budgetPick(t, amount) {
-    if (!(amount > 0)) return null;
-    return budgetData.byType[t].filter(function (r) { const n = repPrice(r.p); return n != null && n <= amount; })[0] || null;
+    if (!(amount > 0)) return [];
+    return budgetData.byType[t]
+      .filter(function (r) { const n = repPrice(r.p); return n != null && n <= amount; })
+      .sort(function (a, b) {
+        return (b.covered.length - a.covered.length) || (repPrice(b.p) - repPrice(a.p)) ||
+          (a.over.length - b.over.length) || (b.ings.length - a.ings.length);
+      })
+      .slice(0, BUDGET_PICKS);
   }
-  function budgetCard(r) {
-    return card(r.p, r.p._id === honmeiId ? '<span class="honmei-mark">本命のおすすめ</span>' : "",
+  function budgetCard(r, first) {
+    return card(r.p, first && r.p._id === honmeiId ? '<span class="honmei-mark">本命のおすすめ</span>' : "",
       '<p class="reason"><b>' + esc(r.ings.join("・")) + "</b> が入っています。</p>" +
       '<p class="reason" style="font-size:12px;color:var(--muted);margin-top:0">該当グループ：' + esc(r.covered.map(groupLabel).join("・")) + "</p>");
   }
   function budgetSlot(i, amount) {
     const box = $("budgetSlot" + i); box.innerHTML = "";
-    const r = budgetPick(REC_TYPES[i], amount);
-    if (r) box.appendChild(budgetCard(r));
-    else if (amount > 0) box.innerHTML = '<div class="empty-note">この配分では候補がありません。</div>';
+    const rs = budgetPick(REC_TYPES[i], amount);
+    rs.forEach(function (r, k) {
+      if (k === 1) box.insertAdjacentHTML("beforeend", '<p class="rank-sub">ほかの候補</p>');
+      box.appendChild(budgetCard(r, k === 0));
+    });
+    if (!rs.length && amount > 0) box.innerHTML = '<div class="empty-note">この配分では候補がありません。</div>';
   }
   function budgetTotalLine() {
     const a = budgetAlloc();
