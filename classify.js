@@ -4,7 +4,7 @@
  * キーワードは指示文（2026-11-28）のものをそのまま使っています。変えると一致しなくなるので、足すときは小文字で書いてください。
  *   origin … ORIGIN_KR に当たれば「韓国」、次に ORIGIN_WEST なら「海外」、次に ORIGIN_JP か、メーカー名に「株式会社」「有限会社」「合同会社」があれば「国内」、どれでもなければ「不明」
  *   salon  … SALON_KW のどれかが含まれれば true
- * 各ページで、データファイル（products.js／products-hair.js）の後に読み込みます。
+ * 各ページで、データファイル（products-○○.js と products-merge.js／products-hair.js）の後に読み込みます。
  */
 const ORIGIN_KR = ["anua", "アヌア", "dr.g", "ドクタージー", "numbuzin", "ナンバーズイン", "ブイティー", "vt(", "vt（", "ダルバ", "dalba", "d'alba", "cosrx", "コスアールエックス", "medicube", "メディキューブ", "innisfree", "イニスフリー", "aestura", "エストラ", "cnp", "torriden", "トリデン", "skin1004", "manyo", "魔女工場", "sam'u", "サム", "banobagi", "バノバギ", "melaxin", "メラクシン", "bioheal", "バイオヒール", "charde", "シャルデ", "ooznary", "abib", "アビブ", "goodal", "グーダル", "celimax", "セリマックス", "laneige", "ラネージュ", "mediheal", "メディヒール", "ミシャ", "missha", "エチュード", "etude", "tirtir", "ティルティル", "バニラコ", "banila", "クレアス", "klairs", "rom&nd", "ロムアンド", "3ce", "エスポア", "espoir", "クリオ", "clio", "ペリペラ", "アピュー", "a'pieu", "aprilskin", "エイプリルスキン", "huxley", "ハクスリー", "isntree", "イズエンツリー", "skinfood", "スキンフード", "tonymoly", "トニーモリー", "ネイチャーリパブリック", "jayjun", "ジェイジュン", "biodance", "バイオダンス", "ラウンドラボ", "round lab", "アレンシア", "arencia", "ドクターエルシア", "dewycel", "デューイセル", "fwee", "フィー", "hince", "ヒンス", "laka", "ラカ", "dasique", "デイジーク", "wakemake", "ウェイクリン", "amuse", "アミューズ", "ザフェイスショップ", "スム37", "su:m37", "オフィ", "ohui", "プリメラ", "primera", "マモンド", "mamonde", "belif", "ビリーフ", "ソルファス", "雪花秀", "hera", "ヘラ", "iope", "アイオペ", "some by mi", "サムバイミー", "アンピール", "ample", "ワンデイズユー", "ミルクタッチ", "milktouch", "セントリアン", "マデカ", "ドクタージャルト", "dr.jart", "ジャルト", "ベルフ", "エイプリル", "オングリーディエンツ", "ongredients", "beplain", "ビープレーン", "シドムール", "sidmool"];
 

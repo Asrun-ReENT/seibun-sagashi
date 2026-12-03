@@ -332,8 +332,9 @@
   </div>
 </dialog>
 
-<!-- 製品データは products.js（本体ページ・日焼け止めページ・このページで共通） -->
-<script src="products.js"></script>
+<!-- 製品データは種類ごとのファイル。このページはクレンジング・洗顔・ボディソープ（products-cleansing.js）だけを読み込む -->
+<script src="products-cleansing.js"></script>
+<script src="products-merge.js"></script>
 <!-- ブランドの出身・美容室専売系の判定（全ページ共通） -->
 <script src="classify.js"></script>
 <!-- =====================================================================
@@ -802,7 +803,7 @@ const PRICE_CAPS = [
 <script>
 // データ最終更新：データファイルの Last-Modified（同じサイトへの HEAD リクエスト）を日本時間で表示。取れなければ何も出さない
 (function () {
-  var files = ["products.js"];
+  var files = ["products-cleansing.js"];
   var el = document.getElementById("dataUpdated");
   if (!el || typeof fetch !== "function") return;
   Promise.all(files.map(function (f) {

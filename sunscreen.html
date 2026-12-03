@@ -343,11 +343,15 @@
   </div>
 </dialog>
 
-<!-- 製品データは products.js（本体ページ・日焼け止めページ・クレンジング・洗顔ページで共通） -->
-<script src="products.js"></script>
-<!-- ヘアケア製品は products-hair.js。PRODUCTS に足して、名前検索・成分名で探す・今使っている製品の選択肢から辿れるようにする -->
-<script src="products-hair.js"></script>
-<script>if (typeof PRODUCTS_HAIR !== "undefined") Array.prototype.push.apply(PRODUCTS, PRODUCTS_HAIR);</script>
+<!-- 製品データは種類ごとのファイル（products-*.js）。このページは、SPF表示のある製品が入っている種類（美容液・乳液・クリーム・その他・日焼け止めなど）と、落とし方の目安に使うクレンジング・洗顔だけを読み込む。
+     化粧水・リップケア／ハンドクリーム／ボディミルク・ヘアケアには、今のところ SPF 表示のある対象製品がないので読み込まない（入ったら products-lotion.js などを足す） -->
+<script src="products-serum.js"></script>
+<script src="products-daily.js"></script>
+<script src="products-cleansing.js"></script>
+<script src="products-sun.js"></script>
+<script src="products-other.js"></script>
+<script src="products-merge.js"></script>
+<!-- ヘアケア（products-hair.js）は、日焼け止めの対象製品がないので読み込まない（2026-12-04） -->
 <!-- ブランドの出身・美容室専売系の判定（全ページ共通） -->
 <script src="classify.js"></script>
 <!-- =====================================================================
@@ -803,7 +807,7 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
     const withIng = SUN.filter(function (p) { return p._hasIng; }).length;
     $("countLine").innerHTML = "対象製品 <b>" + SUN.length.toLocaleString() + "件</b>（種類が日焼け止めの製品と、SPF表示のある製品。ファンデーション・リップケア・ハンドクリームは除く。うち成分登録済み <b>" +
       withIng.toLocaleString() + "件</b>）" +
-      "<br />読み込んだ登録製品は全 " + ALL.length.toLocaleString() + "件" + (typeof PRODUCTS_HAIR !== "undefined" ? "（ヘアケア " + PRODUCTS_HAIR.length.toLocaleString() + "件を含む）" : "") + "です。";
+      "<br />読み込んだ登録製品は全 " + ALL.length.toLocaleString() + "件（日焼け止め・落とし方の目安に使う種類だけ）です。";
     $("absorberList").textContent = "※ 紫外線吸収剤として扱う成分：" + UV_ABSORBERS.map(function (a) { return a.label; }).join("、") + "。";
   })();
 
@@ -815,7 +819,7 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
 <script>
 // データ最終更新：データファイルの Last-Modified（同じサイトへの HEAD リクエスト）を日本時間で表示。取れなければ何も出さない
 (function () {
-  var files = ["products.js", "products-hair.js"];
+  var files = ["products-serum.js", "products-daily.js", "products-cleansing.js", "products-sun.js", "products-other.js"];
   var el = document.getElementById("dataUpdated");
   if (!el || typeof fetch !== "function") return;
   Promise.all(files.map(function (f) {

@@ -482,8 +482,15 @@
   </div>
 </dialog>
 
-<!-- 製品データは products.js（本体ページ・日焼け止めページ・クレンジング・洗顔ページで共通） -->
-<script src="products.js"></script>
+<!-- 製品データは種類ごとのファイル（products-*.js）に分けてあり、products-merge.js で PRODUCTS にまとめる（全ファイルを読み込むので、並びは分割前の products.js と同じ） -->
+<script src="products-lotion.js"></script>
+<script src="products-serum.js"></script>
+<script src="products-daily.js"></script>
+<script src="products-care.js"></script>
+<script src="products-cleansing.js"></script>
+<script src="products-sun.js"></script>
+<script src="products-other.js"></script>
+<script src="products-merge.js"></script>
 <!-- ヘアケア製品は products-hair.js。PRODUCTS に足して、名前検索・成分名で探す・今使っている製品の選択肢から辿れるようにする -->
 <script src="products-hair.js"></script>
 <script>if (typeof PRODUCTS_HAIR !== "undefined") Array.prototype.push.apply(PRODUCTS, PRODUCTS_HAIR);</script>
@@ -1759,7 +1766,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
 <script>
 // データ最終更新：データファイルの Last-Modified（同じサイトへの HEAD リクエスト）を日本時間で表示。取れなければ何も出さない
 (function () {
-  var files = ["products.js", "products-hair.js"];
+  var files = ["products-lotion.js", "products-serum.js", "products-daily.js", "products-care.js", "products-cleansing.js", "products-sun.js", "products-other.js", "products-hair.js"];
   var el = document.getElementById("dataUpdated");
   if (!el || typeof fetch !== "function") return;
   Promise.all(files.map(function (f) {
