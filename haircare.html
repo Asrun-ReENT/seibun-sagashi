@@ -333,6 +333,7 @@
 <!-- 製品データは products-hair.js（ヘアケア製品のみ） -->
 <script src="products-hair.js"></script>
 <!-- ブランドの出身・美容室専売系の判定（全ページ共通） -->
+<script src="aliases.js"></script>
 <script src="classify.js"></script>
 <!-- =====================================================================
      ヘアケアページの設定（ここは後から調整可）
@@ -631,7 +632,7 @@ const PRICE_CAPS = [
     const box = $("productList"); box.innerHTML = "";
     const q = normQ(state.query);
     if (!q) { box.innerHTML = '<p class="no-hit">製品名を入力すると、ここに候補が出ます（' + esc(state.kind) + 'の製品から探します）。</p>'; return; }
-    const hits = pool().filter(function (p) { return [p.name, p.type, p.maker, p.series].some(function (v) { return v && normQ(v).indexOf(q) !== -1; }); });
+    const hits = pool().filter(function (p) { return ([p.name, p.type, p.maker, p.series].some(function (v) { return v && normQ(v).indexOf(q) !== -1; }) || makerAliasHit(p.maker, q)); });
     if (!hits.length) { box.innerHTML = '<p class="no-hit">「' + esc(state.query.trim()) + '」に合う' + esc(state.kind) + 'は見つかりませんでした。</p>'; return; }
     const shown = hits.slice(0, state.plimit);
     const cnt = document.createElement("p"); cnt.className = "hit-count";

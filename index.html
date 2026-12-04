@@ -495,6 +495,7 @@
 <script src="products-hair.js"></script>
 <script>if (typeof PRODUCTS_HAIR !== "undefined") Array.prototype.push.apply(PRODUCTS, PRODUCTS_HAIR);</script>
 <!-- ブランドの出身・美容室専売系の判定（全ページ共通） -->
+<script src="aliases.js"></script>
 <script src="classify.js"></script>
 
 <!-- =====================================================================
@@ -884,7 +885,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     const q = normQ(state.badQuery);
     const cm = careMode();
     if (!q) { box.innerHTML = '<p class="no-hit">製品名を入力すると、ここに候補が出ます（' + (cm ? esc(state.target) + "の" : "") + '成分登録済みの製品だけ）。</p>'; return; }
-    const matched = PRODUCTS.filter(function (p) { return [p.name, p.type, p.maker, p.series].some(function (v) { return v && normQ(v).indexOf(q) !== -1; }); })
+    const matched = PRODUCTS.filter(function (p) { return ([p.name, p.type, p.maker, p.series].some(function (v) { return v && normQ(v).indexOf(q) !== -1; }) || makerAliasHit(p.maker, q)); })
       .filter(function (p) { return !cm || p.type === state.target; });
     const hits = matched.filter(function (p) { return p._hasIng; })
       .sort(function (a, b) { return TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type); });
@@ -952,7 +953,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
       box.innerHTML = '<p class="no-hit">製品名を入力すると、ここに候補が出ます' + (cm ? "（" + esc(state.target) + "の製品から探します）" : "") + '。</p>';
       return;
     }
-    const matched = PRODUCTS.filter(function (p) { return [p.name, p.type, p.maker, p.series].some(function (v) { return v && normQ(v).indexOf(q) !== -1; }); })
+    const matched = PRODUCTS.filter(function (p) { return ([p.name, p.type, p.maker, p.series].some(function (v) { return v && normQ(v).indexOf(q) !== -1; }) || makerAliasHit(p.maker, q)); })
       .filter(function (p) { return !cm || p.type === state.target; });
     const hits = matched.filter(withinCap)
       .sort(function (a, b) { return TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type); });

@@ -336,6 +336,7 @@
 <script src="products-cleansing.js"></script>
 <script src="products-merge.js"></script>
 <!-- ブランドの出身・美容室専売系の判定（全ページ共通） -->
+<script src="aliases.js"></script>
 <script src="classify.js"></script>
 <!-- =====================================================================
      クレンジング・洗顔ページの設定（ここは後から調整可）
@@ -616,7 +617,7 @@ const PRICE_CAPS = [
     const box = $("productList"); box.innerHTML = "";
     const q = normQ(state.query);
     if (!q) { box.innerHTML = '<p class="no-hit">製品名を入力すると、ここに候補が出ます（' + (isBS() ? "ボディソープ" : "クレンジング・洗顔") + 'の製品から探します）。</p>'; return; }
-    const hits = POOL().filter(function (p) { return [p.name, p.type, p.maker, p.series].some(function (v) { return v && normQ(v).indexOf(q) !== -1; }); });
+    const hits = POOL().filter(function (p) { return ([p.name, p.type, p.maker, p.series].some(function (v) { return v && normQ(v).indexOf(q) !== -1; }) || makerAliasHit(p.maker, q)); });
     if (!hits.length) { box.innerHTML = '<p class="no-hit">「' + esc(state.query.trim()) + '」に合う製品は見つかりませんでした。</p>'; return; }
     const shown = hits.slice(0, state.plimit);
     const cnt = document.createElement("p"); cnt.className = "hit-count";
