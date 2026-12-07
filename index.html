@@ -263,6 +263,7 @@
   .sheet-attrs:empty { display: none; }
   .attr { font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 1px 8px; }
   .reason.caution { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .reason.care-want { font-size: 12.5px; margin-top: 2px; }
   .care-note { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 12.5px; line-height: 1.6; }
   .sheet-note { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
   .sheet-origin:empty { display: none; }
@@ -302,6 +303,10 @@
     <fieldset id="concernFieldset">
       <legend>気になること<span class="opt">複数選択可</span></legend>
       <div class="chips" id="concernChips"></div>
+    </fieldset>
+    <fieldset id="careConcernFieldset" hidden>
+      <legend>気になること<span class="opt">複数選択可</span></legend>
+      <div class="chips" id="careConcernChips"></div>
     </fieldset>
 
     <fieldset>
@@ -542,11 +547,11 @@ const TARGETS = [
   { id: "乳液",    label: "乳液",     role: "化粧水のあとに使い、水分と油分のバランスを整えるもの。" },
   { id: "クリーム", label: "クリーム", role: "お手入れの最後に使う油分多めのもの。うるおいを閉じ込める役割です。" },
   { id: "シートマスク", label: "シートマスク", role: "顔にのせて使うシート状のパック。肌質・気になることに合う成分で候補を見ます。価格は1枚あたりでも表示します。" },
-  { id: "リップケア", label: "リップケア", role: "唇に使う保湿・保護のケア。顔用の肌質・悩みではなく、保湿・保護成分のグループで候補を見ます。" },
-  { id: "ハンドクリーム", label: "ハンドクリーム", role: "手に使う保湿・保護のケア。顔用の肌質・悩みではなく、保湿・保護成分のグループで候補を見ます。" },
-  { id: "ボディミルク", label: "ボディミルク", role: "からだに使う保湿・保護のケア（ミルク・ローション・ジェルなど）。顔用の肌質・悩みではなく、保湿・保護成分のグループで候補を見ます。" },
-  { id: "アイケア", label: "アイケア", role: "目元に使う保湿・保護のケア。顔用の肌質・悩みではなく、目元向けの成分グループで候補を見ます。" },
-  { id: "まつげ美容液", label: "まつげ美容液", role: "まつげに使う美容液。顔用の肌質・悩みではなく、まつげケア成分のグループで候補を見ます。" }
+  { id: "リップケア", label: "リップケア", role: "唇に使う保湿・保護のケア。顔用の肌質・悩みではなく、保湿・保護成分のグループと、唇の気になること（乾燥・ひび割れなど）で候補を見ます。" },
+  { id: "ハンドクリーム", label: "ハンドクリーム", role: "手に使う保湿・保護のケア。顔用の肌質・悩みではなく、保湿・保護成分のグループと、手の気になること（乾燥・ひび・あかぎれなど）で候補を見ます。" },
+  { id: "ボディミルク", label: "ボディミルク", role: "からだに使う保湿・保護のケア（ミルク・ローション・ジェルなど）。顔用の肌質・悩みではなく、保湿・保護成分のグループと、からだの気になること（乾燥・粉ふき・かかとのガサガサなど）で候補を見ます。" },
+  { id: "アイケア", label: "アイケア", role: "目元に使う保湿・保護のケア。顔用の肌質・悩みではなく、目元向けの成分グループと、目元の気になること（乾燥・小ジワ、くま・くすみなど）で候補を見ます。" },
+  { id: "まつげ美容液", label: "まつげ美容液", role: "まつげに使う美容液。顔用の肌質・悩みではなく、まつげケア成分のグループと、まつげの気になること（ハリ・コシ不足、切れ毛など）で候補を見ます。" }
 ];
 // リップケア・ハンドクリームの専用モード：保湿・保護成分のグループ（全成分と有効成分に、keys のどれかを含む成分名があれば当たり＝部分一致）
 const LIP_GROUPS = [
@@ -619,6 +624,40 @@ const CARE_MODES = {
   "アイケア": { groups: EYE_GROUPS, caution: EYE_CAUTION, showSpf: false, noun: "目元向けの成分グループ" },
   "まつげ美容液": { groups: LASH_GROUPS, caution: LASH_CAUTION, showSpf: false, noun: "まつげケア成分のグループ" }
 };
+// ケア系の種類ごとの「気になること」（2026-12-08 追加）。groups は CARE_MODES のグループの label を参照する。
+// 選ぶと、そのグループを多く含む製品を候補の上に出す（選ばなければ並びは今までどおり）
+const CARE_CONCERNS = {
+  "リップケア": [
+    { id: "dry",    label: "乾燥・かさつき", groups: ["ワセリン", "バター・油脂", "ロウ"] },
+    { id: "rough",  label: "皮むけ・荒れ",   groups: ["パンテノール", "ビタミンE", "セラミド類"] },
+    { id: "crack",  label: "ひび割れ",       groups: ["ワセリン", "ラノリン類", "パンテノール"] },
+    { id: "wrinkle", label: "縦ジワ",        groups: ["ヒアルロン酸類"] }
+  ],
+  "アイケア": [
+    { id: "dry",    label: "乾燥・小ジワ",   groups: ["ヒアルロン酸類", "セラミド類", "コラーゲン"] },
+    { id: "firm",   label: "ハリ不足",       groups: ["レチノール類", "ペプチド類", "コラーゲン"] },
+    { id: "dull",   label: "くま・くすみ",   groups: ["カフェイン", "ナイアシンアミド", "ビタミンE"] },
+    { id: "puff",   label: "むくみ",         groups: ["カフェイン"] },
+    { id: "sens",   label: "敏感・しみやすい", groups: ["パンテノール", "セラミド類"] }
+  ],
+  "まつげ美容液": [
+    { id: "firm",   label: "ハリ・コシ不足", groups: ["ペプチド類", "ケラチン", "パンテノール"] },
+    { id: "damage", label: "切れ毛・傷み",   groups: ["ケラチン", "パンテノール", "コラーゲン"] },
+    { id: "dry",    label: "乾燥",           groups: ["ヒアルロン酸類", "パンテノール"] },
+    { id: "volume", label: "ボリューム感がほしい", groups: ["ペプチド類", "ビオチン", "アルギニン"] }
+  ],
+  "ハンドクリーム": [
+    { id: "dry",    label: "乾燥・かさつき", groups: ["ワセリン", "バター・油脂", "セラミド類"] },
+    { id: "crack",  label: "ひび・あかぎれ", groups: ["尿素", "ヘパリン類似物質", "パンテノール"] },
+    { id: "rough",  label: "荒れ",           groups: ["アラントイン", "グリチルリチン酸類", "パンテノール"] }
+  ],
+  "ボディミルク": [
+    { id: "dry",    label: "乾燥・粉ふき",   groups: ["ワセリン", "バター・油脂", "ヒアルロン酸類"] },
+    { id: "rough",  label: "かゆみ・荒れ",   groups: ["アラントイン", "グリチルリチン酸類", "ヘパリン類似物質"] },
+    { id: "firm",   label: "ハリ不足",       groups: ["コラーゲン", "ヒアルロン酸類"] },
+    { id: "heel",   label: "ひじ・かかとのガサガサ", groups: ["尿素", "ワセリン"] }
+  ]
+};
 // 価格帯の3つのおすすめ：狙い価格（選んでいる製品がなければこの値）と、幅の選択肢
 const BAND_DEFAULT = 3000;
 const BAND_MIN = 1000, BAND_MAX = 10000, BAND_STEP = 500;
@@ -678,7 +717,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
   });
 
   const PAGE = 30; // 検索結果を一度に出す件数
-  const state = { age: null, skin: {}, concerns: {}, target: "all", products: {}, query: "", limit: PAGE, cap: null, origin: null, mist: "",
+  const state = { age: null, skin: {}, concerns: {}, careConcerns: {}, target: "all", products: {}, query: "", limit: PAGE, cap: null, origin: null, mist: "",
                   bad: {}, badQuery: "", badLimit: PAGE, excludeBad: true,
                   bandTarget: null,             // null のあいだは自動（今使っている製品の代表価格、なければ BAND_DEFAULT）
                   bandWidth: BAND_WIDTH_DEFAULT,
@@ -848,9 +887,18 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
       }));
     });
 
+    // ケア系の気になること（ケア系の種類を選んでいるときだけ出る。fieldset の表示は applyCareMode）
+    const cc = $("careConcernChips"); cc.innerHTML = "";
+    (CARE_CONCERNS[state.target] || []).forEach(function (c) {
+      cc.appendChild(chip(c.label, !!state.careConcerns[c.id], function () {
+        if (state.careConcerns[c.id]) delete state.careConcerns[c.id]; else state.careConcerns[c.id] = true;
+        render();
+      }));
+    });
+
     const tg = $("targetChips"); tg.innerHTML = "";
     TARGETS.forEach(function (t) {
-      tg.appendChild(chip(t.label, state.target === t.id, function () { state.target = t.id; render(); }));
+      tg.appendChild(chip(t.label, state.target === t.id, function () { if (state.target !== t.id) state.careConcerns = {}; state.target = t.id; render(); }));   // ケア系の気になることは種類ごとなので、種類を変えたら消す
     });
     const cur = targetById(state.target);
     $("targetGuide").innerHTML = "<b>" + esc(cur.label) + "</b>：" + esc(cur.role);
@@ -1134,9 +1182,9 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
   $("bandRange").addEventListener("input", function (e) { state.bandTarget = parseInt(e.target.value, 10); renderBand(); });
 
   // ---------- ケア系（リップ・アイ・まつげ・ハンド・ボディ）の専用モード ----------
-  // 候補：その種類（成分登録済み）。並び順：①含む保湿・保護グループの数（多い順）②使っている製品との重なり（少ない順）③当たった成分名の数（多い順）
+  // 候補：その種類（成分登録済み）。並び順：（気になることを選んだときは、先頭に「選んだ気になることに対応するグループのうち含む数（多い順）」）①含む保湿・保護グループの数（多い順）②使っている製品との重なり（少ない順）③当たった成分名の数（多い順）
   function renderCare() {
-    budgetNote("リップケア・アイケア・まつげ美容液・ハンドクリーム・ボディミルクでは、顔用の肌質・気になることを使わないため、予算配分は出せません。「次に探しているもの」を化粧水・美容液・乳液・クリーム・おまかせなどにすると表示されます。");
+    budgetNote("リップケア・アイケア・まつげ美容液・ハンドクリーム・ボディミルクでは、顔用の肌質・気になることは使わないため、予算配分は出せません。「次に探しているもの」を化粧水・美容液・乳液・クリーム・おまかせなどにすると表示されます。");
     const cm = careMode(), tgt = targetById(state.target), label = tgt.label;
     const chosen = selectedProducts().filter(function (p) { return p.type === state.target; });
     const analyzable = chosen.filter(function (p) { return p._hasIng; });
@@ -1146,6 +1194,12 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     const tags = ["使用中 " + chosen.length + "点" + (pendingN ? "（うち成分調査中 " + pendingN + "点）" : "")];
     if (bad.length) tags.push("合わなかった製品 " + bad.length + "点");
     tags.push("探しているもの：" + label);
+    // ケア系の気になること：選んだものに対応するグループ名（重複なし）
+    const careCons = (CARE_CONCERNS[state.target] || []).filter(function (c) { return state.careConcerns[c.id]; });
+    const wantG = [];
+    careCons.forEach(function (c) { tags.push(c.label); c.groups.forEach(function (g) { if (wantG.indexOf(g) === -1) wantG.push(g); }); });
+    // そのグループに当たる気になること（「乾燥・かさつき」など）
+    const consOfGroup = function (gl) { return careCons.filter(function (c) { return c.groups.indexOf(gl) !== -1; }).map(function (c) { return c.label; }); };
     if (state.origin) tags.push("出身：" + (state.origin === "海外" ? "海外（韓国以外）" : state.origin));
     if (capNow() != null) tags.push("上限価格：〜" + state.cap.toLocaleString() + "円");
     $("condSummary").innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
@@ -1204,12 +1258,13 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
           if (h.length) { covered.push({ label: g.label }); h.forEach(function (n) { if (ings.indexOf(n) === -1) ings.push(n); }); }
         });
         const over = p.ingredients.filter(function (n, i) { return usedIngs[n] && BASE_INGS.indexOf(n) === -1 && p.ingredients.indexOf(n) === i; });
-        return { p: p, covered: covered, ings: ings, over: over };
+        const want = covered.filter(function (d) { return wantG.indexOf(d.label) !== -1; });   // 選んだ気になることに対応するグループのうち、含むもの
+        return { p: p, covered: covered, ings: ings, over: over, want: want };
       })
       .filter(function (r) { return r.covered.length > 0; })
       .filter(function (r) { if (excluding && hasSuspect(r.p)) { excludedN++; return false; } return true; })
-      .sort(function (a, b) { return (b.covered.length - a.covered.length) || (a.over.length - b.over.length) || (b.ings.length - a.ings.length); });
-    bandPool = scoredAll.slice().sort(function (a, b) { return (b.covered.length - a.covered.length) || (b.ings.length - a.ings.length); });
+      .sort(function (a, b) { return (b.want.length - a.want.length) || (b.covered.length - a.covered.length) || (a.over.length - b.over.length) || (b.ings.length - a.ings.length); });
+    bandPool = scoredAll.slice().sort(function (a, b) { return (b.want.length - a.want.length) || (b.covered.length - a.covered.length) || (b.ings.length - a.ings.length); });
     bandMsg = ""; honmeiId = scoredAll.length ? scoredAll[0].p._id : null;
     const scored = scoredAll.slice(0, 3);
     const exclNote = excludedN ? '<p class="excl-note">合わない可能性のある成分を含む ' + excludedN + "件の製品を候補から外しました。</p>" : "";
@@ -1222,9 +1277,11 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
       scored.forEach(function (r, i) {
         const base = '<p class="reason"><b>' + esc(r.ings.join("・")) + "</b> が入っています。</p>" +
           '<p class="reason" style="font-size:12px;color:var(--muted);margin-top:0">該当グループ：' + esc(r.covered.map(groupLabel).join("・")) + "</p>" +
+          (careCons.length ? '<p class="reason care-want">気になることに対応するグループ：' + (r.want.length ? r.want.map(function (d) { return "<b>" + esc(d.label) + "</b>（" + esc(consOfGroup(d.label).join("・")) + "）"; }).join("・") : "なし") + "</p>" : "") +
           cautionLine(r.p) + spfLine(r.p);
         if (i === 0) {
-          const why = esc(cm.noun) + " <b>" + r.covered.length + "種類</b>を含みます（" + r.covered.map(function (d) { return "「" + esc(d.label) + "」"; }).join("") + "）<br />" +
+          const why = (careCons.length ? "選んだ気になることに対応するグループ <b>" + r.want.length + "種類</b>を含みます" + (r.want.length ? "（" + r.want.map(function (d) { return "「" + esc(d.label) + "」"; }).join("") + "）" : "") + "<br />" : "") +
+            esc(cm.noun) + " <b>" + r.covered.length + "種類</b>を含みます（" + r.covered.map(function (d) { return "「" + esc(d.label) + "」"; }).join("") + "）<br />" +
             "使っているものと重なっている成分は <b>" + r.over.length + "件</b>です" +
             (r.over.length ? "（" + esc(r.over.slice(0, 5).join("・")) + (r.over.length > 5 ? " ほか" : "") + "）" : "") +
             (analyzable.length === 0 ? "<br /><small>（使っている" + esc(label) + "が選ばれていないため、重なりは0件として並べています）</small>" : "");
@@ -1776,6 +1833,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     $("careNote").hidden = !cm;
     if (cm) $("careNote").textContent = "この種類は、顔用の肌質・悩みではなく、" + (cm.noun === "保湿・保護のグループ" ? "保湿・保護成分のグループ" : cm.noun) + "で見ています。";
     ["ageFieldset", "skinFieldset", "concernFieldset"].forEach(function (id) { $(id).hidden = !!cm; });
+    $("careConcernFieldset").hidden = !(cm && CARE_CONCERNS[state.target]);
     $("recSub").textContent = !cm && state.target === "シートマスク" ? "足りていない成分グループを多く含む順に最大3件（成分登録済みのシートマスクから）。価格は1枚あたりも表示します。タップすると全成分が見られます。" : cm ? cm.noun + "を多く含む順に最大3件（成分登録済みの" + state.target + "から）。注意されることが多い成分は表示だけで、候補からは除きません。タップすると全成分が見られます。" : REC_SUB_DEFAULT;
     $("missingSub").textContent = cm ? state.target + "の" + cm.noun + "のうち、今の製品にどれも入っていないもの。" : MISSING_SUB_DEFAULT;
     const other = cm ? selectedProducts().filter(function (p) { return p.type !== state.target; }).length : 0;
