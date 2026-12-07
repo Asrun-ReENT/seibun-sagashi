@@ -236,7 +236,7 @@
 <div class="wrap">
   <header class="top top-title">
     <p class="app-name">成分さがし ／ ヘアケア</p>
-    <h1>シャンプー・トリートメントを、成分の並びから見る</h1>
+    <h1>シャンプー・トリートメント・アウトバストリートメントを、成分の並びから見る</h1>
   </header>
   <nav id="pageTabs" data-current="haircare" aria-label="ページ切り替え"></nav>
   <script src="tabs.js"></script>
@@ -301,7 +301,7 @@
     <strong>※ 実在製品のデータ（2026-11-25確認。リニューアルで変わることがあります）。</strong>成分名は化粧品の一般的な表示名にそろえています。最新の内容は製品パッケージでご確認ください。<br />
     ※ <b>系統や補修の見立ては、成分の並びからの推定です。</b>成分の配合量までは分からないため、実際の使用感は髪質や使い方で変わります。<br />
     ※ シャンプーの洗浄成分の系統：成分リストの先頭から10番目までにある洗浄成分で見ています。<b>アミノ酸系</b>＝ココイルグルタミン酸Na・ラウロイルメチルアラニンNa・ココイルメチルタウリンNaなど（アミノ酸由来のものを含む）／<b>石けん系</b>＝石ケン素地・カリ石ケン素地など、または脂肪酸（ラウリン酸・ミリスチン酸など）と水酸化Kの両方／<b>硫酸系</b>＝ラウレス硫酸Na・ラウリル硫酸Naなど／<b>スルホン酸系</b>＝オレフィン（C14-16）スルホン酸Na・スルホコハク酸系・イセチオン酸系など／<b>ベタイン主体</b>＝コカミドプロピルベタインなどがあり、ほかの系統の洗浄成分が見当たらないもの。複数に当てはまるときは、リストで最も先に出てくる系統を代表にしています。<br />
-    ※ トリートメントは、シリコン類・補修タンパク・カチオン系コンディショニング成分・セラミド類が<b>含まれているかどうか</b>を示すもので、「足りない成分」の判定ではありません。<br />
+    ※ トリートメント・アウトバストリートメント（洗い流さないトリートメント）は、シリコン類・補修タンパク・カチオン系コンディショニング成分・セラミド類（アウトバストリートメントはオイル・油脂も）が<b>含まれているかどうか</b>を示すもので、「足りない成分」の判定ではありません。アウトバストリートメントの剤型（オイル・ミルク・ミストなど）は登録データの表記です。<br />
     ※ 「香りが強いものは避けたい」は成分の「香料」の表示の有無で並べ替えます。香りの強さそのものは判定できません。<br />
     ※ 価格は税込の目安です（掲載時点のもの）。表示と成分の事実を並べたもので、製品の効果・効能を示すものではありません。髪や頭皮に合うかどうかは個人差があります。
   </footer>
@@ -359,12 +359,17 @@ const SULFONATE_NOT = /キシレンスルホン酸|トルエンスルホン酸|�
 const BETAINE_RX = /.+ベタイン|スルタイン|アンホ酢酸|アンホプロピオン酸|アンホジ酢酸/;
 // ラウレス-4カルボン酸Naなどのカルボン酸系（上の系統に入らない陰イオンの洗浄成分）。これがベタインより先にあるときは「ベタイン主体」にしない
 const CARBOXYLATE_RX = /(ラウレス|パレス|トリデセス|ミレス)-?\d*(カルボン酸|酢酸)|PEG-\d+カルボン酸|グルコースカルボン酸/;
-// トリートメントの成分グループ
+// トリートメント・アウトバストリートメントの成分グループ（kinds があるグループは、その種類だけで見る）
 const GROUPS = [
   { id: "si",  label: "シリコン類", rx: /ジメチコン|メチコン|シロキサン|シリコーン|シルセスキオキサン|シロキシケイ酸/ },
   { id: "pro", label: "補修タンパク", rx: /加水分解\S*(ケラチン|シルク|コラーゲン|タンパク|卵殻膜|コンキオリン)|^ケラチン|水溶性コラーゲン|シルクアミノ酸/ },
   { id: "cat", label: "カチオン系コンディショニング", rx: /(トリモニウム|ジモニウム)(クロリド|ブロミド|メトサルフェート|サッカリン)$|^クオタニウム-\d+$|アミドプロピルジメチルアミン$|アミドエチルジエチルアミン$/, not: /ヒドロキシプロピル|ポリクオタニウム/ },
-  { id: "cer", label: "セラミド類", rx: /セラミド/ }
+  { id: "cer", label: "セラミド類", rx: /セラミド/ },
+  // オイル・油脂（アウトバストリートメントだけ。2026-12-08 追加）：成分名の末尾が「油・オイル・バター・脂」のもの、英語表記は種子・核・果実・ナッツの OIL と BUTTER。
+  // 香りづけの精油（花・葉・果皮・根などの油と、ラベンダー油・ハッカ油・ニオイテンジクアオイ油などの名前を挙げたもの）、PEG-○水添ヒマシ油（界面活性剤）、樹脂は数えない
+  { id: "oil", label: "オイル・油脂", kinds: ["アウトバストリートメント"],
+    rx: /(油|オイル|バター|[^樹]脂)$|(SEED|KERNEL|FRUIT|NUT) OIL$|BUTTER$/i,
+    not: /PEG|(花|葉|果皮|根|木|枝|茎|樹皮|葉\/枝)油$|^(セイヨウ)?ハッカ油$|^(ラベンダー|ラバンデュラハイブリダ|レモングラス|ベルガモット果実|オレンジ|マンダリンオレンジ|ユーカリシトリオドラ|ローズマリー|ライム|レモン|グレープフルーツ|ユズ果皮|ニオイテンジクアオイ|パルマローザ|パチョリ|セージ|オニサルビア|エンピツビャクシン|ジュニペルスメキシカナ|ニュウコウジュ|ローズ|ビャクダン|コウスイガヤ|スペアミント|ヒノキ|ニガヨモギ|カミツレ|シベリアモミ|チョウジ芽|チョウジつぼみ|プチグレン|ジャスミン|ラブダナム|メボウキ|ペルーバルサム|テレビン|ショウズク種子|コリアンダー果実|アオモジ果実|セイヨウネズ果実|ニクズク核|コショウ種子|アンゼリカ種子)油$/ }
 ];
 // ブランドの出身（classify.js の判定。「気にしない」以外では、判定が「不明」の製品は出さない）
 const ORIGIN_OPTS = [
@@ -397,7 +402,7 @@ const PRICE_CAPS = [
     return p;
   });
   const BY_ID = {}; ALL.forEach(function (p) { BY_ID[p._id] = p; });
-  const KINDS = ["シャンプー", "トリートメント"];
+  const KINDS = ["シャンプー", "トリートメント", "アウトバストリートメント"];
 
   // ---------- 見立て ----------
   const SYS_ORDER = ["アミノ酸系", "石けん系", "硫酸系", "スルホン酸系"];
@@ -449,6 +454,7 @@ const PRICE_CAPS = [
       if (p._rep) p._sys = [p._rep].concat(p._sys.filter(function (s) { return s !== p._rep; }));
     } else {
       GROUPS.forEach(function (g) {
+        if (g.kinds && g.kinds.indexOf(p.type) === -1) return;   // オイル・油脂はアウトバストリートメントだけ
         const hit = ings.filter(function (n) { return g.rx.test(n) && !(g.not && g.not.test(n)); });
         if (hit.length) { p._groups.push(g.id); p._grpIngs[g.id] = hit; }
       });
@@ -465,7 +471,7 @@ const PRICE_CAPS = [
   };
 
   const PAGE = 30;
-  const state = { kind: "シャンプー", current: null, issues: { "シャンプー": {}, "トリートメント": {} }, cap: null, origin: null, salonOnly: false, query: "", limit: PAGE, plimit: PAGE };
+  const state = { kind: "シャンプー", current: null, issues: { "シャンプー": {}, "トリートメント": {}, "アウトバストリートメント": {} }, cap: null, origin: null, salonOnly: false, query: "", limit: PAGE, plimit: PAGE };
 
   const brandOf = function (p) { return [p.maker, p.series].filter(function (v) { return v; }).join(" ／ "); };
   const priceText = function (p) { const v = p.prices[0]; if (!v) return ""; return [v.price, v.volume].filter(function (x) { return x; }).join(" ／ "); };
@@ -502,9 +508,10 @@ const PRICE_CAPS = [
       if (!p._hasIng) a.push('<span class="attr attr-none">系統：成分調査中</span>');
       else if (!p._sys.length) a.push('<span class="attr attr-none">系統の判定なし</span>');
       else p._sys.forEach(function (s, i) { a.push('<span class="attr' + (i ? " attr-sub" : "") + '">' + (i ? "" : "系統：") + esc(s) + "</span>"); });
-    } else if (p.type === "トリートメント") {
+    } else if (p.type === "トリートメント" || p.type === "アウトバストリートメント") {
+      if (p.type === "アウトバストリートメント") a.push('<span class="attr attr-sub">剤型：' + esc(p.texture || "未登録") + "</span>");
       if (!p._hasIng) a.push('<span class="attr attr-none">成分調査中</span>');
-      else if (!p._groups.length) a.push('<span class="attr attr-none">4つの成分グループの表示なし</span>');
+      else if (!p._groups.length) a.push('<span class="attr attr-none">' + (p.type === "アウトバストリートメント" ? "5" : "4") + "つの成分グループの表示なし</span>");
       else p._groups.forEach(function (id) { a.push('<span class="attr">' + esc(glabel(id)) + "</span>"); });
     }
     if (p._set) a.push('<span class="attr attr-set">' + esc(p._set) + "</span>");
@@ -547,6 +554,40 @@ const PRICE_CAPS = [
         ok: function (p) { return !grp(p, "si") || p._siPos >= 10; },
         why: function (p) { return !grp(p, "si") ? "シリコン類の表示がありません" : "シリコン類は成分リストの" + (p._siPos + 1) + "番目から（後ろ側）です"; },
         sort: function (p) { return !grp(p, "si") ? 0 : p._siPos >= 10 ? 1 : 2; } },
+      { id: "scent", label: "香りが強いものは避けたい", soft: true,
+        guide: "成分に「香料」の表示があるものを後ろに回します（絞り込みはしません。香りの強さそのものは判定できません）。",
+        ok: function () { return true; },
+        why: function (p) { return p._fragrance ? "成分に香料の表示があります（香りの強さは判定できません）" : "成分に香料の表示はありません"; },
+        sort: function (p) { return p._fragrance ? 1 : 0; } }
+    ],
+    // アウトバストリートメント（洗い流さないトリートメント。2026-12-08 追加）。dry・scent はトリートメントと同じ判定
+    "アウトバストリートメント": [
+      { id: "dry", label: "パサつき・広がりが残る",
+        guide: "補修タンパク・シリコン類が成分にあるものを前に出します（両方あるものが先）。",
+        ok: function (p) { return grp(p, "pro") || grp(p, "si"); },
+        why: function (p) { return ["pro", "si"].filter(function (id) { return grp(p, id); }).map(function (id) { return glabel(id) + "（" + p._grpIngs[id].slice(0, 2).join("・") + "）"; }).join("、") + "があります"; },
+        sort: function (p) { return (grp(p, "pro") ? 0 : 1) + (grp(p, "si") ? 0 : 1); } },
+      { id: "damage", label: "ダメージ・切れ毛が気になる",
+        guide: "補修タンパク・セラミド類が成分にあるものを前に出します。",
+        ok: function (p) { return grp(p, "pro") || grp(p, "cer"); },
+        why: function (p) { return ["pro", "cer"].filter(function (id) { return grp(p, id); }).map(function (id) { return glabel(id) + "（" + p._grpIngs[id].slice(0, 2).join("・") + "）"; }).join("、") + "があります"; },
+        sort: function (p) { return (grp(p, "pro") ? 0 : 1) + (grp(p, "cer") ? 0 : 1); } },
+      { id: "flat", label: "ぺたんこになる・重い",
+        guide: "シリコン類がないもの・後ろ側（11番目以降）にしかないものと、剤型がミスト・ジェルなど軽いものを前に出します。",
+        ok: function (p) { return (!grp(p, "si") || p._siPos >= 10) || p.texture === "ミスト" || p.texture === "ジェル"; },
+        why: function (p) {
+          const t = [];
+          if (!grp(p, "si")) t.push("シリコン類の表示がありません");
+          else if (p._siPos >= 10) t.push("シリコン類は成分リストの" + (p._siPos + 1) + "番目から（後ろ側）です");
+          if (p.texture === "ミスト" || p.texture === "ジェル") t.push("剤型は" + p.texture + "です");
+          return t.join("。");
+        },
+        sort: function (p) { return (!grp(p, "si") ? 0 : p._siPos >= 10 ? 1 : 2) + ((p.texture === "ミスト" || p.texture === "ジェル") ? 0 : 1); } },
+      { id: "sticky", label: "ベタつきが気になる", soft: true,
+        guide: "剤型がオイルのものを後ろに回します（絞り込みはしません）。",
+        ok: function () { return true; },
+        why: function (p) { return p.texture ? "剤型は" + p.texture + "です" : "剤型は未登録です"; },
+        sort: function (p) { return p.texture === "オイル" ? 1 : 0; } },
       { id: "scent", label: "香りが強いものは避けたい", soft: true,
         guide: "成分に「香料」の表示があるものを後ろに回します（絞り込みはしません。香りの強さそのものは判定できません）。",
         ok: function () { return true; },
@@ -752,7 +793,7 @@ const PRICE_CAPS = [
     const x = nfkc(n);
     if (p.type === "シャンプー") {
       for (let i = 0; i < p._sys.length; i++) if (p._sysIngs[p._sys[i]].indexOf(x) !== -1) return p._sys[i];
-    } else if (p.type === "トリートメント") {
+    } else if (p.type === "トリートメント" || p.type === "アウトバストリートメント") {
       for (let i = 0; i < p._groups.length; i++) if (p._grpIngs[p._groups[i]].indexOf(x) !== -1) return glabel(p._groups[i]);
     }
     return "";
@@ -788,7 +829,7 @@ const PRICE_CAPS = [
     const c = function (t) { return ALL.filter(function (p) { return p.type === t; }).length; };
     const withIng = ALL.filter(function (p) { return p._hasIng; }).length;
     $("countLine").innerHTML = "登録製品 <b>" + ALL.length.toLocaleString() + "件</b>（ヘアケアのみ。シャンプー " + c("シャンプー") + "件・トリートメント " + c("トリートメント") +
-      "件・その他 " + c("ヘアケアその他") + "件。うち成分登録済み <b>" + withIng.toLocaleString() + "件</b>）";
+      "件・アウトバストリートメント " + c("アウトバストリートメント") + "件・その他 " + c("ヘアケアその他") + "件。うち成分登録済み <b>" + withIng.toLocaleString() + "件</b>）";
   })();
 
   function render() { buildInputs(); renderResults(); }
