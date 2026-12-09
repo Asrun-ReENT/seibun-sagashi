@@ -277,6 +277,12 @@
       <p class="muted-note" id="texNote" style="margin:6px 0 0;font-size:12px"></p>
     </fieldset>
 
+    <fieldset id="mekFieldset">
+      <legend>マツエク（まつ毛エクステ）</legend>
+      <div class="chips" id="mekChips"></div>
+      <p class="muted-note" style="margin:6px 0 0;font-size:12px">※ この印は、メーカー公式ページに「マツエクOK」「まつ毛エクステ対応」などの表記があった製品（2026-12-09確認）にだけ付けています。印のない製品がマツエクに使えないという意味ではありません。洗顔は調査対象外のため、このチェックを入れると洗顔は表示されません。</p>
+    </fieldset>
+
     <fieldset>
       <legend>ブランドの出身</legend>
       <div class="chips" id="originChips"></div>
@@ -444,7 +450,7 @@ const PRICE_CAPS = [
   });
 
   const PAGE = 30;
-  const state = { mode: "cl", current: null, issues: {}, tex: {}, cap: null, origin: null, query: "", limit: PAGE, plimit: PAGE };
+  const state = { mode: "cl", current: null, issues: {}, tex: {}, mek: false, cap: null, origin: null, query: "", limit: PAGE, plimit: PAGE };
 
   const brandOf = function (p) { return [p.maker, p.series].filter(function (v) { return v; }).join(" ／ "); };
   const priceText = function (p) { const v = p.prices[0]; if (!v) return ""; return [v.price, v.volume].filter(function (x) { return x; }).join(" ／ "); };
@@ -487,6 +493,7 @@ const PRICE_CAPS = [
     const a = ['<span class="attr attr-sub">剤型：' + esc(p.texture || "記録なし") + "</span>", stageTag(p)];
     p._sys.forEach(function (s) { a.push('<span class="attr">' + esc(s) + "</span>"); });
     if (p.waterproof) a.push('<span class="attr attr-sub">' + esc(p.waterproof === true ? "ウォータープルーフ" : p.waterproof) + "</span>");
+    if (p.matsueku === true) a.push('<span class="attr attr-sub">マツエク対応</span>');
     return a.join("");
   };
 
@@ -548,6 +555,7 @@ const PRICE_CAPS = [
       if (state.current === p._id) return false;
       if (texSel().length && !state.tex[texKey(p)]) return false;
       if (state.origin && p._origin !== state.origin) return false;
+      if (state.mek && !isBS() && p.matsueku !== true) return false;   // マツエク対応（公式表記で確認できた製品）だけ。不満点の緩め表示の対象外
       return withinCap(p);
     });
   }
@@ -605,6 +613,10 @@ const PRICE_CAPS = [
       tb.appendChild(chip(t + (n ? "" : "（該当なし）"), !!state.tex[t], function () { if (state.tex[t]) delete state.tex[t]; else state.tex[t] = true; state.limit = PAGE; render(); }, n ? "" : "chip-empty"));
     });
     $("texNote").textContent = texSel().length ? "剤型が「" + texSel().join("」「") + "」のどれかに当たる製品を出します。" : isBS() ? "何も選ばなければ剤型では絞り込みません。「固形」は固形石けんの製品です。" : "何も選ばなければ剤型では絞り込みません。洗顔フォーム・固形石けんなど、上にない剤型の製品は、剤型を選んでいないときだけ出ます。";
+    // マツエク対応（クレンジング・洗顔モードだけ）
+    $("mekFieldset").hidden = isBS();
+    const mc = $("mekChips"); mc.innerHTML = "";
+    mc.appendChild(chip("マツエク対応（公式表記で確認できた製品）だけに絞る", state.mek, function () { state.mek = !state.mek; state.limit = PAGE; render(); }));
     // ブランドの出身（単一選択）
     const oc = $("originChips"); oc.innerHTML = "";
     ORIGIN_OPTS.forEach(function (o) { oc.appendChild(chip(o.label, state.origin === o.value, function () { state.origin = o.value; state.limit = PAGE; render(); })); });
@@ -684,6 +696,7 @@ const PRICE_CAPS = [
     const tags = [];
     ISS().forEach(function (i) { if (state.issues[i.id]) tags.push(i.label); });
     tags.push("剤型：" + (texSel().length ? texSel().join("／") : "指定なし"));
+    if (state.mek && !isBS()) tags.push("マツエク対応だけ");
     if (state.origin) tags.push("出身：" + (state.origin === "海外" ? "海外（韓国以外）" : state.origin));
     if (state.cap != null) tags.push("上限価格：〜" + state.cap.toLocaleString() + "円");
     $("condSummary").innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
@@ -695,7 +708,7 @@ const PRICE_CAPS = [
     const all = r.list.concat(r.pending.map(function (p) { return { p: p, hit: [], pending: true }; }));
     if (!all.length) {
       area.innerHTML = '<div class="empty-note">条件に合う製品はデータ内にありませんでした。' +
-        (texSel().length ? "剤型の選択を外すと見つかることがあります。" : "") + (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") +
+        (texSel().length ? "剤型の選択を外すと見つかることがあります。" : "") + (state.mek && !isBS() ? "マツエク対応の絞り込みを外すと見つかることがあります（洗顔は対象外です）。" : "") + (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") +
         (r.on.length ? "不満点のチップを外すと、ほかの製品も表示されます。" : "") + "</div>";
       return;
     }
