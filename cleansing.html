@@ -281,6 +281,8 @@
       <legend>マツエク（まつ毛エクステ）</legend>
       <div class="chips" id="mekChips"></div>
       <p class="muted-note" style="margin:6px 0 0;font-size:12px">※ この印は、メーカー公式ページに「マツエクOK」「まつ毛エクステ対応」などの表記があった製品（2026-12-09確認）にだけ付けています。印のない製品がマツエクに使えないという意味ではありません。洗顔は調査対象外のため、このチェックを入れると洗顔は表示されません。</p>
+      <div class="chips" id="oilfreeChips" style="margin-top:10px"></div>
+      <p class="muted-note" style="margin:6px 0 0;font-size:12px">※ この印は、メーカー公式ページに「オイルフリー」「ノンオイル」などの表記があった製品（2026-12-09確認）にだけ付けています。印のない製品に油分が含まれているという意味ではありません。洗顔は調査対象外のため、このチェックを入れると洗顔は表示されません。</p>
     </fieldset>
 
     <fieldset>
@@ -330,6 +332,7 @@
       <span class="copy-done" id="copyDone" aria-live="polite"></span>
     </div>
     <p class="sheet-attrs" id="sheetAttrs"></p>
+    <p class="muted-note" id="sheetOilNote" hidden style="margin:4px 0 6px;font-size:12px">※ この製品は油分が多めの剤型です。メーカーのマツエク確認は一般的なグルー（シアノアクリレート系）が対象です。一般的でないグルーをお使いの場合はご注意ください。</p>
     <p class="sheet-origin" id="sheetOrigin" style="margin:4px 0 8px;font-size:12.5px;color:var(--muted)"></p>
     <div id="sheetPrices"></div>
     <ul class="full-list" id="sheetList"></ul>
@@ -450,7 +453,7 @@ const PRICE_CAPS = [
   });
 
   const PAGE = 30;
-  const state = { mode: "cl", current: null, issues: {}, tex: {}, mek: false, cap: null, origin: null, query: "", limit: PAGE, plimit: PAGE };
+  const state = { mode: "cl", current: null, issues: {}, tex: {}, mek: false, oilfree: false, cap: null, origin: null, query: "", limit: PAGE, plimit: PAGE };
 
   const brandOf = function (p) { return [p.maker, p.series].filter(function (v) { return v; }).join(" ／ "); };
   const priceText = function (p) { const v = p.prices[0]; if (!v) return ""; return [v.price, v.volume].filter(function (x) { return x; }).join(" ／ "); };
@@ -494,6 +497,7 @@ const PRICE_CAPS = [
     p._sys.forEach(function (s) { a.push('<span class="attr">' + esc(s) + "</span>"); });
     if (p.waterproof) a.push('<span class="attr attr-sub">' + esc(p.waterproof === true ? "ウォータープルーフ" : p.waterproof) + "</span>");
     if (p.matsueku === true) a.push('<span class="attr attr-sub">マツエク対応</span>');
+    if (p.oilfree === true) a.push('<span class="attr attr-sub">オイルフリー</span>');
     return a.join("");
   };
 
@@ -556,6 +560,7 @@ const PRICE_CAPS = [
       if (texSel().length && !state.tex[texKey(p)]) return false;
       if (state.origin && p._origin !== state.origin) return false;
       if (state.mek && !isBS() && p.matsueku !== true) return false;   // マツエク対応（公式表記で確認できた製品）だけ。不満点の緩め表示の対象外
+      if (state.oilfree && !isBS() && p.oilfree !== true) return false;   // オイルフリー（公式表記で確認できた製品）だけ。同じく緩め表示の対象外
       return withinCap(p);
     });
   }
@@ -617,6 +622,8 @@ const PRICE_CAPS = [
     $("mekFieldset").hidden = isBS();
     const mc = $("mekChips"); mc.innerHTML = "";
     mc.appendChild(chip("マツエク対応（公式表記で確認できた製品）だけに絞る", state.mek, function () { state.mek = !state.mek; state.limit = PAGE; render(); }));
+    const ofc = $("oilfreeChips"); ofc.innerHTML = "";
+    ofc.appendChild(chip("オイルフリー（公式表記で確認できた製品）だけに絞る", state.oilfree, function () { state.oilfree = !state.oilfree; state.limit = PAGE; render(); }));
     // ブランドの出身（単一選択）
     const oc = $("originChips"); oc.innerHTML = "";
     ORIGIN_OPTS.forEach(function (o) { oc.appendChild(chip(o.label, state.origin === o.value, function () { state.origin = o.value; state.limit = PAGE; render(); })); });
@@ -697,6 +704,7 @@ const PRICE_CAPS = [
     ISS().forEach(function (i) { if (state.issues[i.id]) tags.push(i.label); });
     tags.push("剤型：" + (texSel().length ? texSel().join("／") : "指定なし"));
     if (state.mek && !isBS()) tags.push("マツエク対応だけ");
+    if (state.oilfree && !isBS()) tags.push("オイルフリーだけ");
     if (state.origin) tags.push("出身：" + (state.origin === "海外" ? "海外（韓国以外）" : state.origin));
     if (state.cap != null) tags.push("上限価格：〜" + state.cap.toLocaleString() + "円");
     $("condSummary").innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
@@ -708,7 +716,7 @@ const PRICE_CAPS = [
     const all = r.list.concat(r.pending.map(function (p) { return { p: p, hit: [], pending: true }; }));
     if (!all.length) {
       area.innerHTML = '<div class="empty-note">条件に合う製品はデータ内にありませんでした。' +
-        (texSel().length ? "剤型の選択を外すと見つかることがあります。" : "") + (state.mek && !isBS() ? "マツエク対応の絞り込みを外すと見つかることがあります（洗顔は対象外です）。" : "") + (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") +
+        (texSel().length ? "剤型の選択を外すと見つかることがあります。" : "") + (state.mek && !isBS() ? "マツエク対応の絞り込みを外すと見つかることがあります（洗顔は対象外です）。" : "") + (state.oilfree && !isBS() ? "オイルフリーの絞り込みを外すと見つかることがあります（洗顔は対象外です）。" : "") + (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") +
         (r.on.length ? "不満点のチップを外すと、ほかの製品も表示されます。" : "") + "</div>";
       return;
     }
@@ -761,6 +769,8 @@ const PRICE_CAPS = [
     sheetProduct = p;
     $("sheetOrigin").textContent = [p._origin && p._origin !== "不明" ? "出身：" + p._origin + "（メーカーからの目安）" : ""].filter(function (x) { return x; }).join("　／　");
     $("sheetAttrs").innerHTML = attrTags(p);
+    // 油分注意（マツエク対応のうち、オイル・バームで油性成分が多めのもの）：詳細シートだけに出す。カードには出さない
+    $("sheetOilNote").hidden = p.matsuekuOilCaution !== true;
     $("copyDone").textContent = "";
     $("sheetList").innerHTML = p._hasIng
       ? p.ingredients.map(function (n) {
