@@ -215,7 +215,8 @@
   .price-list .pnote { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
   .pending-note { font-size: 13px; color: var(--amber); background: var(--amber-soft); border-radius: 8px; padding: 10px 12px; margin: 0; }
   .unit-price { display: inline-block; font-size: 11.5px; color: var(--muted); margin-left: 6px; }
-  .copy-row { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+  .copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; }
+  .copy-row .copy-btn { white-space: nowrap; }   /* ボタンが2つ並んでも、文字の途中で折り返さない（2026-12-11） */
   .copy-btn { appearance: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--accent); background: var(--surface); border: 1.5px solid var(--accent); border-radius: 999px; min-height: 36px; padding: 4px 14px; cursor: pointer; }
   .copy-done { font-size: 12px; color: var(--accent); }
   .sheet-attrs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
@@ -331,6 +332,7 @@
     </div>
     <div class="copy-row">
       <button type="button" class="copy-btn" id="copyBtn">商品名をコピー</button>
+      <button type="button" class="copy-btn" id="searchBtn">ブラウザで検索</button>
       <span class="copy-done" id="copyDone" aria-live="polite"></span>
     </div>
     <p class="sheet-attrs" id="sheetAttrs"></p>
@@ -697,6 +699,12 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
       sheet.removeChild(ta);
     });
   }
+  // ブラウザで検索：表示中の製品の「メーカー名 製品名」で Google 検索を新しいタブで開く（データの name はそのまま使う）
+  $("searchBtn").addEventListener("click", function () {
+    if (!sheetProduct) return;
+    const q = sheetProduct.maker ? sheetProduct.maker + " " + sheetProduct.name : sheetProduct.name;
+    window.open("https://www.google.com/search?q=" + encodeURIComponent(q), "_blank", "noopener");
+  });
   $("copyBtn").addEventListener("click", function () {
     if (!sheetProduct) return;
     const text = copyName(sheetProduct);
