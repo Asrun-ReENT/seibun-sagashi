@@ -786,11 +786,11 @@ const PRICE_CAPS = [
       sheet.removeChild(ta);
     });
   }
-  // ブラウザで検索：表示中の製品の「メーカー名 製品名」で Google 検索を新しいタブで開く（データの name はそのまま使う）
+  // ブラウザで検索：表示中の製品の「メーカー名 製品名」で Google 検索を別ウインドウで開く（データの name はそのまま使う。成分さがしのページはそのまま残る）
   $("searchBtn").addEventListener("click", function () {
     if (!sheetProduct) return;
     const q = sheetProduct.maker ? sheetProduct.maker + " " + sheetProduct.name : sheetProduct.name;
-    window.open("https://www.google.com/search?q=" + encodeURIComponent(q), "_blank", "noopener");
+    window.open("https://www.google.com/search?q=" + encodeURIComponent(q), "_blank", "noopener,width=1000,height=800");   // 大きさを付けて、パソコンでは別ウインドウで開く（スマホは新しいタブ）
   });
   $("copyBtn").addEventListener("click", function () {
     if (!sheetProduct) return;
