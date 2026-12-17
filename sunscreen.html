@@ -219,6 +219,13 @@
   .copy-row .copy-btn { white-space: nowrap; }   /* ボタンが2つ並んでも、文字の途中で折り返さない（2026-12-11） */
   .copy-btn { appearance: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--accent); background: var(--surface); border: 1.5px solid var(--accent); border-radius: 999px; min-height: 36px; padding: 4px 14px; cursor: pointer; }
   .copy-done { font-size: 12px; color: var(--accent); }
+  /* QRで共有（2026-12-17） */
+  .share-qr { margin: 28px 0 8px; text-align: center; }
+  .share-qr-btn { font-size: 12.5px; min-height: 32px; }
+  .share-qr-panel { margin: 12px auto 0; }
+  .share-qr-panel img { display: block; width: 200px; height: 200px; margin: 0 auto; image-rendering: pixelated; }
+  .share-qr-url { margin: 8px 0 6px; font-size: 12.5px; color: var(--muted); word-break: break-all; }
+  .share-qr-copy { justify-content: center; }
   .sheet-attrs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
   .sheet-attrs:empty { display: none; }
   .attr { font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 1px 8px; }
@@ -309,6 +316,43 @@
     <div id="resultArea"></div>
   </section>
 
+  <!-- QRで共有（2026-12-17）：トップページのQRとURL。どのページで開いてもトップページ固定 -->
+  <section class="share-qr" aria-label="このサイトを共有">
+    <button type="button" class="copy-btn share-qr-btn" id="qrShareBtn" aria-expanded="false" aria-controls="qrSharePanel">QRで共有</button>
+    <div class="share-qr-panel" id="qrSharePanel" hidden>
+      <img src="qr-share.png" width="200" height="200" alt="成分さがしのQRコード" />
+      <p class="share-qr-url">https://asrun-reent.github.io/seibun-sagashi/</p>
+      <div class="copy-row share-qr-copy">
+        <button type="button" class="copy-btn" id="qrCopyBtn">URLをコピー</button>
+        <span class="copy-done" id="qrCopyDone" aria-live="polite"></span>
+      </div>
+    </div>
+  </section>
+  <script>
+  (function () {
+    "use strict";
+    var SHARE_URL = "https://asrun-reent.github.io/seibun-sagashi/";
+    var btn = document.getElementById("qrShareBtn"), panel = document.getElementById("qrSharePanel"), done = document.getElementById("qrCopyDone");
+    btn.addEventListener("click", function () {   // 押すたびに開く・閉じる
+      panel.hidden = !panel.hidden;
+      btn.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+      if (panel.hidden) done.textContent = "";
+    });
+    function copy(text) {   // 「商品名をコピー」と同じ考え方（使えなければ古い方法）
+      if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+      return new Promise(function (resolve, reject) {
+        var ta = document.createElement("textarea");
+        ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy") ? resolve() : reject(); } catch (e) { reject(e); }
+        document.body.removeChild(ta);
+      });
+    }
+    document.getElementById("qrCopyBtn").addEventListener("click", function () {
+      copy(SHARE_URL).then(function () { done.textContent = "コピーしました"; }, function () { done.textContent = "コピーできませんでした"; });
+    });
+  })();
+  </script>
   <footer class="note">
     <strong>※ 実在製品のデータ（2026-11-18〜24確認。リニューアルで変わることがあります）。</strong>比べやすくするため、成分名は化粧品の一般的な表示名にそろえています（例：精製水→水、1,3-ブチレングリコール→BG）。最新の内容は製品パッケージでご確認ください。<br />
     ※ SPF・PAやウォータープルーフはメーカー公式の表示に基づきます。<br />
