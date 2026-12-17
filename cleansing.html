@@ -205,13 +205,17 @@
   .copy-row .copy-btn { white-space: nowrap; }   /* ボタンが2つ並んでも、文字の途中で折り返さない（2026-12-11） */
   .copy-btn { appearance: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--accent); background: var(--surface); border: 1.5px solid var(--accent); border-radius: 999px; min-height: 36px; padding: 4px 14px; cursor: pointer; }
   .copy-done { font-size: 12px; color: var(--accent); }
-  /* QRで共有（2026-12-17） */
-  .share-qr { margin: 28px 0 8px; text-align: center; }
-  .share-qr-btn { font-size: 12.5px; min-height: 32px; }
-  .share-qr-panel { margin: 12px auto 0; }
-  .share-qr-panel img { display: block; width: 200px; height: 200px; margin: 0 auto; image-rendering: pixelated; }
-  .share-qr-url { margin: 8px 0 6px; font-size: 12.5px; color: var(--muted); word-break: break-all; }
-  .share-qr-copy { justify-content: center; }
+  /* QRで共有（2026-12-17）：見出しの右上のボタンと、その下に開く小さな枠 */
+  header.top-title { position: relative; }
+  .share-qr { position: absolute; top: 6px; right: 0; z-index: 20; text-align: right; }
+  .share-qr-btn { font-size: 12.5px; min-height: 32px; padding: 2px 12px; white-space: nowrap; }
+  .share-qr-panel { position: absolute; top: calc(100% + 8px); right: 0; width: 248px; padding: 14px 14px 10px; text-align: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+  .share-qr-panel[hidden] { display: none; }
+  .share-qr-panel img { display: block; width: 200px; height: 200px; margin: 0 auto; background: #fff; image-rendering: pixelated; }
+  .share-qr-url { margin: 8px 0 6px; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .share-qr-copy { justify-content: center; margin: 0; }
+  header.top-title .eyebrow, header.top-title > p:first-of-type { padding-right: 110px; }
   .sheet-attrs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
   .sheet-attrs:empty { display: none; }
   .attr { font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 1px 8px; }
@@ -244,6 +248,18 @@
 <body>
 <div class="wrap">
   <header class="top top-title">
+    <!-- QRで共有（2026-12-17）：見出しの右上に置く。トップページのQRとURL。どのページで開いてもトップページ固定。処理はページ下の小さなスクリプト -->
+    <section class="share-qr" aria-label="このサイトを共有">
+      <button type="button" class="copy-btn share-qr-btn" id="qrShareBtn" aria-expanded="false" aria-controls="qrSharePanel">QRで共有</button>
+      <div class="share-qr-panel" id="qrSharePanel" hidden>
+        <img src="qr-share.png" width="200" height="200" alt="成分さがしのQRコード" />
+        <p class="share-qr-url">https://asrun-reent.github.io/seibun-sagashi/</p>
+        <div class="copy-row share-qr-copy">
+          <button type="button" class="copy-btn" id="qrCopyBtn">URLをコピー</button>
+          <span class="copy-done" id="qrCopyDone" aria-live="polite"></span>
+        </div>
+      </div>
+    </section>
     <p class="app-name">成分さがし ／ クレンジング・洗顔</p>
     <h1 id="pageH1">クレンジング・洗顔を、剤型と成分から見る</h1>
     <div class="mode-seg" id="modeSeg" role="group" aria-label="探す種類">
@@ -314,18 +330,6 @@
     <div id="resultArea"></div>
   </section>
 
-  <!-- QRで共有（2026-12-17）：トップページのQRとURL。どのページで開いてもトップページ固定 -->
-  <section class="share-qr" aria-label="このサイトを共有">
-    <button type="button" class="copy-btn share-qr-btn" id="qrShareBtn" aria-expanded="false" aria-controls="qrSharePanel">QRで共有</button>
-    <div class="share-qr-panel" id="qrSharePanel" hidden>
-      <img src="qr-share.png" width="200" height="200" alt="成分さがしのQRコード" />
-      <p class="share-qr-url">https://asrun-reent.github.io/seibun-sagashi/</p>
-      <div class="copy-row share-qr-copy">
-        <button type="button" class="copy-btn" id="qrCopyBtn">URLをコピー</button>
-        <span class="copy-done" id="qrCopyDone" aria-live="polite"></span>
-      </div>
-    </div>
-  </section>
   <script>
   (function () {
     "use strict";
@@ -346,6 +350,9 @@
         document.body.removeChild(ta);
       });
     }
+    function close() { if (!panel.hidden) { panel.hidden = true; btn.setAttribute("aria-expanded", "false"); done.textContent = ""; } }
+    document.addEventListener("click", function (e) { if (!e.target.closest(".share-qr")) close(); });   // 枠の外を押したら閉じる
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
     document.getElementById("qrCopyBtn").addEventListener("click", function () {
       copy(SHARE_URL).then(function () { done.textContent = "コピーしました"; }, function () { done.textContent = "コピーできませんでした"; });
     });
