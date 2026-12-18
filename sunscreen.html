@@ -474,6 +474,17 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
     return UV_ABSORBERS.some(function (a) { return a._keys.some(function (k) { return x.indexOf(k) !== -1; }); });
   };
 
+  // 保湿成分の8分類（「保湿成分多め」チップ用。名前の部分一致。配合量は見ない）
+  const MOIST_GROUPS = [
+    { label: "セラミド類", keys: ["セラミド"] },
+    { label: "ヒアルロン酸類", keys: ["ヒアルロン酸"] },
+    { label: "スクワラン", keys: ["スクワラン"] },
+    { label: "シア脂", keys: ["シア"] },
+    { label: "ワセリン", keys: ["ワセリン"] },
+    { label: "コラーゲン類", keys: ["コラーゲン"] },
+    { label: "油脂類", keys: ["ホホバ", "マカデミア", "オリーブ果実油", "アルガニア", "アルガン", "ツバキ", "アボカド", "ミツロウ", "ラノリン"] },
+    { label: "アミノ酸・PCA系", keys: ["PCA", "ベタイン", "グリシン", "アラニン", "セリン", "アルギニン", "グルタミン酸", "プロリン", "トレオニン", "リシン"] }
+  ];
   // 対象製品：種類が日焼け止め、または spf 属性がある製品（ファンデーション・リップケア・ハンドクリームは除く）
   const ALL = PRODUCTS.map(function (p, i) {
     p._id = "p" + i;
@@ -490,6 +501,11 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
   SUN.forEach(function (p) {
     p._abs = p._hasIng ? p.ingredients.filter(isAbsorber) : [];
     p._nonChem = p._hasIng && p._abs.length === 0;
+    // エタノールなし（2026-12-19）：「エタノール」「無水エタノール」の完全一致で見る（フェノキシエタノールは別成分なので巻き込まない）
+    p._noEthanol = p._hasIng && !p.ingredients.some(function (n) { const x = nfkc(n).trim(); return x === "エタノール" || x === "無水エタノール"; });
+    // 保湿成分多め（2026-12-19）：MOIST_GROUPS の8分類のうち、含む分類の数（4種類以上で該当）
+    p._moistGroups = p._hasIng ? MOIST_GROUPS.filter(function (g) { return p.ingredients.some(function (n) { const x = nfkc(n); return g.keys.some(function (k) { return x.indexOf(k) !== -1; }); }); }).map(function (g) { return g.label; }) : [];
+    p._moist = p._hasIng && p._moistGroups.length >= 4;
     const m = String(p.spf || "").match(/SPF\s*(\d+)/i);
     p._spfNum = m ? parseInt(m[1], 10) : null;
     p._forms = p.form ? (p.form === "スプレー・ミスト" ? [p.form] : String(p.form).split("・")) : [];
@@ -561,7 +577,11 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
       guide: "登録している全成分に、紫外線吸収剤（ページ下の一覧）が1つも含まれていない製品です。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" },
     { id: "wp", label: "ウォータープルーフ", test: function (p) { return !!p.waterproof; },
       guide: "メーカー公式のウォータープルーフ表示（スーパーウォータープルーフ・UV耐水性★の表示を含む）の記録がある製品です。" },
-    { id: "soap", label: "石けんで落とせる", test: function (p) { return !!p.soap; }, guide: SOAP_NOTE }
+    { id: "soap", label: "石けんで落とせる", test: function (p) { return !!p.soap; }, guide: SOAP_NOTE },
+    { id: "noethanol", label: "エタノールなし", test: function (p) { return p._noEthanol; },
+      guide: "登録している全成分にエタノール（無水エタノール含む）が含まれていない製品です。フェノキシエタノールは別成分として扱います。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" },
+    { id: "moist", label: "保湿成分多め", test: function (p) { return p._moist; },
+      guide: "保湿成分（セラミド・ヒアルロン酸・スクワラン・シア脂・ワセリン・コラーゲン・油脂・アミノ酸系）のうち4種類以上が配合されている製品です。配合量は公開されていないため、あくまで成分の顔ぶれからの目安です。実際の使い心地には個人差があります。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" }
   ];
   const SOAP_COUNT = SUN.filter(function (p) { return !!p.soap; }).length;
 
