@@ -474,6 +474,12 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
     return UV_ABSORBERS.some(function (a) { return a._keys.some(function (k) { return x.indexOf(k) !== -1; }); });
   };
 
+  // 香り成分（「香料」の3段階用。部分一致。ホホバ油・スクワラン・マカデミア油などのエモリエント油は含めない）
+  const SCENT_KEYS = ["ラベンダー油", "ティーツリー葉油", "オレンジ油", "ユーカリ葉油", "ローズマリー葉油", "ペパーミント油", "ハッカ油", "ベルガモット果実油", "イランイラン花油", "ゼラニウム油", "ニオイテンジクアオイ油", "レモングラス油", "グレープフルーツ果皮油", "レモン果皮油", "ライム油", "ビターオレンジ花油", "ダマスクバラ花油", "ジャスミン油", "ネロリ油", "サンダルウッド油", "白檀", "パルマローザ油", "フランキンセンス", "乳香", "ミルラ", "ベチバー", "パチョリ", "シダーウッド", "マジョラム", "クラリセージ", "カモミール花油", "ローマカミツレ花油",
+    // 上と同じ精油の、日本の成分表示名での書き方
+    "オレンジ果皮油", "ライム果皮油", "ビャクダン", "ニュウコウジュ", "ベチベル", "オニサルビア油", "カミツレ花油", "ラバンデュラ", "アトラスシーダー", "マヨラナ", "ソケイ花",
+    // 香りの単体成分
+    "リモネン", "リナロール", "シトラール", "ゲラニオール", "シトロネロール", "オイゲノール"];
   // 保湿成分の8分類（「保湿成分多め」チップ用。名前の部分一致。配合量は見ない）
   const MOIST_GROUPS = [
     { label: "セラミド類", keys: ["セラミド"] },
@@ -506,8 +512,9 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
     // 保湿成分多め（2026-12-19）：MOIST_GROUPS の8分類のうち、含む分類の数（4種類以上で該当）
     p._moistGroups = p._hasIng ? MOIST_GROUPS.filter(function (g) { return p.ingredients.some(function (n) { const x = nfkc(n); return g.keys.some(function (k) { return x.indexOf(k) !== -1; }); }); }).map(function (g) { return g.label; }) : [];
     p._moist = p._hasIng && p._moistGroups.length >= 4;
-    // 香料なし（2026-12-19）：成分名「香料」（完全一致）がないもの
-    p._noFrag = p._hasIng && !p.ingredients.some(function (n) { return nfkc(n).trim() === "香料"; });
+    // 香料の3段階（2026-12-19）：1＝香料あり、2＝香料なし・精油などの香り、3＝香料なし・香り成分なし、0＝成分調査中
+    const _fn = p.ingredients.map(function (n) { return nfkc(n).trim(); });
+    p._fragLv = !p._hasIng ? 0 : _fn.indexOf("香料") !== -1 ? 1 : _fn.some(function (n) { return SCENT_KEYS.some(function (k) { return n.indexOf(k) !== -1; }); }) ? 2 : 3;
     const m = String(p.spf || "").match(/SPF\s*(\d+)/i);
     p._spfNum = m ? parseInt(m[1], 10) : null;
     p._forms = p.form ? (p.form === "スプレー・ミスト" ? [p.form] : String(p.form).split("・")) : [];
@@ -584,8 +591,11 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
       guide: "登録している全成分にエタノール（無水エタノール含む）が含まれていない製品です。フェノキシエタノールは別成分として扱います。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" },
     { id: "moist", label: "保湿成分多め", test: function (p) { return p._moist; },
       guide: "保湿成分（セラミド・ヒアルロン酸・スクワラン・シア脂・ワセリン・コラーゲン・油脂・アミノ酸系）のうち4種類以上が配合されている製品です。配合量は公開されていないため、あくまで成分の顔ぶれからの目安です。実際の使い心地には個人差があります。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" },
-    { id: "nofrag", label: "香料なし", test: function (p) { return p._noFrag; },
-      guide: "成分表に「香料」の記載がない製品です。精油（ラベンダー油など）や植物エキスなど、香りのある成分が別の名前で入っている場合があります。メーカー公式の「無香料」表示とは別の判定です。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" }
+    // 香料の2つは「香料」の単一選択（group が同じチップは、片方を選ぶともう片方が外れる）
+    { id: "frag_oil", group: "frag", label: "香料なし（精油などの香りは可）", test: function (p) { return p._fragLv === 2; },
+      guide: "成分表に「香料」の記載がなく、精油や香りの単体成分（リモネン・リナロールなど）が入っている製品です。成分表の記載から判定しています。「香料」と書かれたものが天然由来か合成かは、成分表では分かりません。精油にもアレルギーの原因になる成分（リモネン、リナロールなど）が含まれますので、天然＝安心という意味ではありません。メーカー公式の「無香料」表示とは別の判定です。成分調査中の製品は判定しないため、どちらかを選ぶと除きます。" },
+    { id: "frag_none", group: "frag", label: "香料も香り成分もなし", test: function (p) { return p._fragLv === 3; },
+      guide: "成分表に「香料」も、精油や香りの単体成分も見当たらない製品です。成分表の記載から判定しています。「香料」と書かれたものが天然由来か合成かは、成分表では分かりません。精油にもアレルギーの原因になる成分（リモネン、リナロールなど）が含まれますので、天然＝安心という意味ではありません。メーカー公式の「無香料」表示とは別の判定です。成分調査中の製品は判定しないため、どちらかを選ぶと除きます。" }
   ];
   const SOAP_COUNT = SUN.filter(function (p) { return !!p.soap; }).length;
 
@@ -646,7 +656,11 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
     FEATS.forEach(function (f) {
       const empty = f.id === "soap" && SOAP_COUNT === 0;
       fb.appendChild(chip(f.label + (empty ? "（該当なし）" : ""), !!state.feats[f.id], function () {
-        if (state.feats[f.id]) delete state.feats[f.id]; else state.feats[f.id] = true;
+        if (state.feats[f.id]) delete state.feats[f.id];
+        else {
+          if (f.group) FEATS.forEach(function (g) { if (g.group === f.group) delete state.feats[g.id]; });   // 同じグループは1つだけ
+          state.feats[f.id] = true;
+        }
         state.limit = PAGE; render();
       }, empty ? "chip-empty" : ""));
     });
