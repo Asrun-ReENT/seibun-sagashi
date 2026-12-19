@@ -306,6 +306,11 @@
       <div class="chips" id="salonChips"></div>
       <p class="muted-note" style="margin:6px 0 0;font-size:12px">メーカーから判定した目安です。市販されている製品も含まれます。</p>
     </fieldset>
+    <fieldset id="fragFieldset">
+      <legend>香料</legend>
+      <div class="chips" id="nofragChips"></div>
+      <p class="muted-note" style="margin:6px 0 0;font-size:12px">※ 成分表に「香料」の記載がない製品です。精油（ラベンダー油など）や植物エキスなど、香りのある成分が別の名前で入っている場合があります。メーカー公式の「無香料」表示とは別の判定です。成分調査中の製品は判定しないため、選ぶと除きます。</p>
+    </fieldset>
     <fieldset>
       <legend>上限価格<span class="opt">代表価格（税込の目安）で判定</span></legend>
       <div class="chips" id="capChips"></div>
@@ -525,7 +530,12 @@ const PRICE_CAPS = [
   };
 
   const PAGE = 30;
-  const state = { kind: "シャンプー", current: null, issues: { "シャンプー": {}, "トリートメント": {}, "アウトバストリートメント": {} }, cap: null, origin: null, salonOnly: false, query: "", limit: PAGE, plimit: PAGE };
+  // 香料なし（2026-12-19）：成分が登録されていて、成分名「香料」（完全一致）がないもの
+  const noFrag = function (p) {
+    if (p._noFrag === undefined) p._noFrag = !!(p.ingredients && p.ingredients.length) && !p.ingredients.some(function (n) { return String(n).normalize("NFKC").trim() === "香料"; });
+    return p._noFrag;
+  };
+  const state = { kind: "シャンプー", current: null, issues: { "シャンプー": {}, "トリートメント": {}, "アウトバストリートメント": {} }, cap: null, origin: null, nofrag: false, salonOnly: false, query: "", limit: PAGE, plimit: PAGE };
 
   const brandOf = function (p) { return [p.maker, p.series].filter(function (v) { return v; }).join(" ／ "); };
   const priceText = function (p) { const v = p.prices[0]; if (!v) return ""; return [v.price, v.volume].filter(function (x) { return x; }).join(" ／ "); };
@@ -655,7 +665,8 @@ const PRICE_CAPS = [
   function results() {
     const base = pool().filter(function (p) {
       return state.current !== p._id && withinCap(p) &&
-        (!state.origin || p._origin === state.origin) && (!state.salonOnly || p._salon);
+        (!state.origin || p._origin === state.origin) && (!state.salonOnly || p._salon) &&
+        (!state.nofrag || noFrag(p));   // 香料なし（成分調査中は除く）
     });
     const pending = base.filter(function (p) { return !p._hasIng; });
     const withIng = base.filter(function (p) { return p._hasIng; });
@@ -718,6 +729,9 @@ const PRICE_CAPS = [
     [{ label: "気にしない", value: false }, { label: "専売系のみ", value: true }].forEach(function (o) {
       sc.appendChild(chip(o.label, state.salonOnly === o.value, function () { state.salonOnly = o.value; state.limit = PAGE; render(); }));
     });
+    // 香料なし（全種類で使う）
+    const nfc = $("nofragChips"); nfc.innerHTML = "";
+    nfc.appendChild(chip("香料なし", state.nofrag, function () { state.nofrag = !state.nofrag; state.limit = PAGE; render(); }));
     const cb = $("capChips"); cb.innerHTML = "";
     PRICE_CAPS.forEach(function (c) { cb.appendChild(chip(c.label, state.cap === c.value, function () { state.cap = c.value; state.limit = PAGE; render(); })); });
     $("capNote").textContent = state.cap == null ? "価格がわからない製品も表示します。" : "候補と製品の検索に適用します。価格がわからない製品は除きます。";
@@ -792,6 +806,7 @@ const PRICE_CAPS = [
     onIssues().forEach(function (i) { tags.push(i.label); });
     if (state.origin) tags.push("出身：" + (state.origin === "海外" ? "海外（韓国以外）" : state.origin));
     if (state.salonOnly) tags.push("美容室専売：専売系のみ");
+    if (state.nofrag) tags.push("香料なし");
     if (state.cap != null) tags.push("上限価格：〜" + state.cap.toLocaleString() + "円");
     $("condSummary").innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
 
@@ -802,7 +817,7 @@ const PRICE_CAPS = [
     const all = r.list.concat(r.pending.map(function (p) { return { p: p, hit: [], pending: true }; }));
     if (!all.length) {
       area.innerHTML = '<div class="empty-note">条件に合う製品はデータ内にありませんでした。' +
-        (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") +
+        (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") + (state.nofrag ? "「香料なし」を外すと見つかることがあります。" : "") +
         (r.on.length ? "不満のチップを外すと、ほかの製品も表示されます。" : "") + "</div>";
       return;
     }

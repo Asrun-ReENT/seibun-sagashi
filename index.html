@@ -351,6 +351,11 @@
       <div class="chips" id="originChips"></div>
       <p class="muted-note" style="margin:6px 0 0;font-size:12px">メーカー名から判定した目安です。</p>
     </fieldset>
+    <fieldset id="fragFieldset">
+      <legend>香料</legend>
+      <div class="chips" id="nofragChips"></div>
+      <p class="muted-note" style="margin:6px 0 0;font-size:12px">※ 成分表に「香料」の記載がない製品です。精油（ラベンダー油など）や植物エキスなど、香りのある成分が別の名前で入っている場合があります。メーカー公式の「無香料」表示とは別の判定です。成分調査中の製品は判定しないため、選ぶと除きます。</p>
+    </fieldset>
     <fieldset id="capFieldset">
       <legend>上限価格<span class="opt">代表価格（税込の目安）で判定</span></legend>
       <div class="chips" id="capChips"></div>
@@ -771,7 +776,12 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
   });
 
   const PAGE = 30; // 検索結果を一度に出す件数
-  const state = { age: null, skin: {}, concerns: {}, careConcerns: {}, target: "all", products: {}, query: "", limit: PAGE, cap: null, origin: null, mist: "",
+  // 香料なし（2026-12-19）：成分が登録されていて、成分名「香料」（完全一致）がないもの
+  const noFrag = function (p) {
+    if (p._noFrag === undefined) p._noFrag = !!(p.ingredients && p.ingredients.length) && !p.ingredients.some(function (n) { return String(n).normalize("NFKC").trim() === "香料"; });
+    return p._noFrag;
+  };
+  const state = { age: null, skin: {}, concerns: {}, careConcerns: {}, target: "all", products: {}, query: "", limit: PAGE, cap: null, origin: null, nofrag: false, mist: "",
                   bad: {}, badQuery: "", badLimit: PAGE, excludeBad: true,
                   bandTarget: null,             // null のあいだは自動（今使っている製品の代表価格、なければ BAND_DEFAULT）
                   bandWidth: BAND_WIDTH_DEFAULT,
@@ -965,6 +975,9 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     // ブランドの出身（単一選択）
     const oc = $("originChips"); oc.innerHTML = "";
     ORIGIN_OPTS.forEach(function (o) { oc.appendChild(chip(o.label, state.origin === o.value, function () { state.origin = o.value; state.limit = PAGE; render(); })); });
+    // 香料なし（オン・オフ。成分表に「香料」の記載がない製品だけにする）
+    const nf = $("nofragChips"); nf.innerHTML = "";
+    nf.appendChild(chip("香料なし", state.nofrag, function () { state.nofrag = !state.nofrag; state.limit = PAGE; render(); }));
     const capBox = $("capChips"); capBox.innerHTML = "";
     PRICE_CAPS.forEach(function (c) {
       capBox.appendChild(chip(c.label, state.cap === c.value, function () { state.cap = c.value; state.limit = PAGE; render(); }));
@@ -1255,6 +1268,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     // そのグループに当たる気になること（「乾燥・かさつき」など）
     const consOfGroup = function (gl) { return careCons.filter(function (c) { return c.groups.indexOf(gl) !== -1; }).map(function (c) { return c.label; }); };
     if (state.origin) tags.push("出身：" + (state.origin === "海外" ? "海外（韓国以外）" : state.origin));
+    if (state.nofrag) tags.push("香料なし");
     if (capNow() != null) tags.push("上限価格：〜" + state.cap.toLocaleString() + "円");
     $("condSummary").innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
 
@@ -1305,6 +1319,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
       .filter(function (p) { return p.type === state.target && p._hasIng && !state.products[p._id] && !state.bad[p._id]; })
       .filter(withinCap)
       .filter(function (p) { return !state.origin || p._origin === state.origin; })
+      .filter(function (p) { return !state.nofrag || noFrag(p); })   // 香料なし
       .map(function (p) {
         const covered = [], ings = [];
         cm.groups.forEach(function (g) {
@@ -1324,7 +1339,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     const exclNote = excludedN ? '<p class="excl-note">合わない可能性のある成分を含む ' + excludedN + "件の製品を候補から外しました。</p>" : "";
     if (!scored.length) {
       rArea.innerHTML = exclNote + '<div class="empty-note">' + esc(label) + "の中には、条件に合う候補がデータ内にありませんでした。" +
-        (capNow() != null ? "上限価格を上げると見つかることがあります。" : "") + (state.origin ? "ブランドの出身を「気にしない」にすると見つかることがあります。" : "") +
+        (capNow() != null ? "上限価格を上げると見つかることがあります。" : "") + (state.origin ? "ブランドの出身を「気にしない」にすると見つかることがあります。" : "") + (state.nofrag ? "「香料なし」を外すと見つかることがあります。" : "") +
         (excludedN ? "「合わない可能性のある成分を含む製品を除く」を外すと、外した製品も候補に戻ります。" : "") + "</div>";
     } else {
       if (exclNote) rArea.insertAdjacentHTML("beforeend", exclNote);
@@ -1380,6 +1395,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     tags.push("探しているもの：" + tgt.label);
     if (mistOn()) tags.push("化粧水のタイプ：" + (state.mist === "mist" ? "ミスト" : "ミスト以外"));
     if (state.origin) tags.push("出身：" + (state.origin === "海外" ? "海外（韓国以外）" : state.origin));
+    if (state.nofrag) tags.push("香料なし");
     if (capNow() != null) tags.push("上限価格：〜" + state.cap.toLocaleString() + "円");
     $("condSummary").innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
 
@@ -1489,6 +1505,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
         .filter(function (p) { return p._hasIng && (REC_TYPES.indexOf(p.type) !== -1 || (REC_TYPES_EXTRA.indexOf(p.type) !== -1 && p.type === state.target)); })
         .filter(withinCap)
         .filter(function (p) { return !state.origin || p._origin === state.origin; })   // ブランドの出身（候補リストと価格帯の両方に効く）
+        .filter(function (p) { return !state.nofrag || noFrag(p); })   // 香料なし（候補リストと価格帯の両方に効く）
         .filter(function (p) { return isAll || p.type === state.target; })
         .filter(mistOk)   // 化粧水のタイプ（化粧水のときだけ。候補リスト・価格帯・本命のすべてに効く）
         .map(function (p) {
@@ -1527,6 +1544,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
           "足りていない成分を含む候補がデータ内にありませんでした。" + (isAll ? "" : "「おまかせ」にすると他の種類からも探せます。") +
           (capNow() != null ? "上限価格を上げると見つかることがあります。" : "") +
           (state.origin ? "ブランドの出身を「気にしない」にすると見つかることがあります。" : "") +
+          (state.nofrag ? "「香料なし」を外すと見つかることがあります。" : "") +
           (mistOn() ? "化粧水のタイプを「気にしない」にすると見つかることがあります。" : "") +
           (excludedN ? "「合わない可能性のある成分を含む製品を除く」を外すと、外した製品も候補に戻ります。" : "") + "</div>";
       } else {
@@ -1599,6 +1617,7 @@ const BASE_INGS = ["水", "BG", "グリセリン", "DPG", "PG", "エタノール
     PRODUCTS.forEach(function (p) {
       if (!p._hasIng || !byType[p.type] || state.products[p._id] || state.bad[p._id]) return;
       if (state.origin && p._origin !== state.origin) return;
+      if (state.nofrag && !noFrag(p)) return;   // 香料なし
       if (p.type === "化粧水" && !mistOk(p)) return;
       if (excluding && hasSuspect(p)) return;
       const covered = lookFor.filter(function (d) { return ING_GROUPS[d.gid].ings.some(function (n) { return p.ingredients.indexOf(n) !== -1; }); });

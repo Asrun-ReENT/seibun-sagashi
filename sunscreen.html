@@ -506,6 +506,8 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
     // 保湿成分多め（2026-12-19）：MOIST_GROUPS の8分類のうち、含む分類の数（4種類以上で該当）
     p._moistGroups = p._hasIng ? MOIST_GROUPS.filter(function (g) { return p.ingredients.some(function (n) { const x = nfkc(n); return g.keys.some(function (k) { return x.indexOf(k) !== -1; }); }); }).map(function (g) { return g.label; }) : [];
     p._moist = p._hasIng && p._moistGroups.length >= 4;
+    // 香料なし（2026-12-19）：成分名「香料」（完全一致）がないもの
+    p._noFrag = p._hasIng && !p.ingredients.some(function (n) { return nfkc(n).trim() === "香料"; });
     const m = String(p.spf || "").match(/SPF\s*(\d+)/i);
     p._spfNum = m ? parseInt(m[1], 10) : null;
     p._forms = p.form ? (p.form === "スプレー・ミスト" ? [p.form] : String(p.form).split("・")) : [];
@@ -581,7 +583,9 @@ const SOAP_NOTE = "製品データに「石けんで落とせる」「洗顔料�
     { id: "noethanol", label: "エタノールなし", test: function (p) { return p._noEthanol; },
       guide: "登録している全成分にエタノール（無水エタノール含む）が含まれていない製品です。フェノキシエタノールは別成分として扱います。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" },
     { id: "moist", label: "保湿成分多め", test: function (p) { return p._moist; },
-      guide: "保湿成分（セラミド・ヒアルロン酸・スクワラン・シア脂・ワセリン・コラーゲン・油脂・アミノ酸系）のうち4種類以上が配合されている製品です。配合量は公開されていないため、あくまで成分の顔ぶれからの目安です。実際の使い心地には個人差があります。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" }
+      guide: "保湿成分（セラミド・ヒアルロン酸・スクワラン・シア脂・ワセリン・コラーゲン・油脂・アミノ酸系）のうち4種類以上が配合されている製品です。配合量は公開されていないため、あくまで成分の顔ぶれからの目安です。実際の使い心地には個人差があります。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" },
+    { id: "nofrag", label: "香料なし", test: function (p) { return p._noFrag; },
+      guide: "成分表に「香料」の記載がない製品です。精油（ラベンダー油など）や植物エキスなど、香りのある成分が別の名前で入っている場合があります。メーカー公式の「無香料」表示とは別の判定です。成分調査中の製品は判定しないため、このチップを選ぶと除きます。" }
   ];
   const SOAP_COUNT = SUN.filter(function (p) { return !!p.soap; }).length;
 

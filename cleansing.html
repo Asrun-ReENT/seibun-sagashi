@@ -310,6 +310,11 @@
       <p class="muted-note" style="margin:6px 0 0;font-size:12px">※ この印は、メーカー公式ページに「オイルフリー」「ノンオイル」などの表記があった製品（2026-12-09確認）にだけ付けています。印のない製品に油分が含まれているという意味ではありません。洗顔は調査対象外のため、このチェックを入れると洗顔は表示されません。</p>
     </fieldset>
 
+    <fieldset id="fragFieldset">
+      <legend>香料</legend>
+      <div class="chips" id="nofragChips"></div>
+      <p class="muted-note" style="margin:6px 0 0;font-size:12px">※ 成分表に「香料」の記載がない製品です。精油（ラベンダー油など）や植物エキスなど、香りのある成分が別の名前で入っている場合があります。メーカー公式の「無香料」表示とは別の判定です。成分調査中の製品は判定しないため、選ぶと除きます。</p>
+    </fieldset>
     <fieldset>
       <legend>ブランドの出身</legend>
       <div class="chips" id="originChips"></div>
@@ -507,7 +512,12 @@ const PRICE_CAPS = [
   });
 
   const PAGE = 30;
-  const state = { mode: "cl", current: null, issues: {}, tex: {}, mek: false, oilfree: false, cap: null, origin: null, query: "", limit: PAGE, plimit: PAGE };
+  // 香料なし（2026-12-19）：成分が登録されていて、成分名「香料」（完全一致）がないもの
+  const noFrag = function (p) {
+    if (p._noFrag === undefined) p._noFrag = !!(p.ingredients && p.ingredients.length) && !p.ingredients.some(function (n) { return String(n).normalize("NFKC").trim() === "香料"; });
+    return p._noFrag;
+  };
+  const state = { mode: "cl", current: null, issues: {}, tex: {}, mek: false, oilfree: false, nofrag: false, cap: null, origin: null, query: "", limit: PAGE, plimit: PAGE };
 
   const brandOf = function (p) { return [p.maker, p.series].filter(function (v) { return v; }).join(" ／ "); };
   const priceText = function (p) { const v = p.prices[0]; if (!v) return ""; return [v.price, v.volume].filter(function (x) { return x; }).join(" ／ "); };
@@ -614,7 +624,8 @@ const PRICE_CAPS = [
       if (texSel().length && !state.tex[texKey(p)]) return false;
       if (state.origin && p._origin !== state.origin) return false;
       if (state.mek && !isBS() && p.matsueku !== true) return false;   // マツエク対応（公式表記で確認できた製品）だけ。不満点の緩め表示の対象外
-      if (state.oilfree && !isBS() && p.oilfree !== true) return false;   // オイルフリー（公式表記で確認できた製品）だけ。同じく緩め表示の対象外
+      if (state.oilfree && !isBS() && p.oilfree !== true) return false;
+      if (state.nofrag && !noFrag(p)) return false;   // 香料なし（全モード。成分調査中は除く。緩め表示の対象外）   // オイルフリー（公式表記で確認できた製品）だけ。同じく緩め表示の対象外
       return withinCap(p);
     });
   }
@@ -678,6 +689,9 @@ const PRICE_CAPS = [
     mc.appendChild(chip("マツエク対応（公式表記で確認できた製品）だけに絞る", state.mek, function () { state.mek = !state.mek; state.limit = PAGE; render(); }));
     const ofc = $("oilfreeChips"); ofc.innerHTML = "";
     ofc.appendChild(chip("オイルフリー（公式表記で確認できた製品）だけに絞る", state.oilfree, function () { state.oilfree = !state.oilfree; state.limit = PAGE; render(); }));
+    // 香料なし（全モードで使う）
+    const nfc = $("nofragChips"); nfc.innerHTML = "";
+    nfc.appendChild(chip("香料なし", state.nofrag, function () { state.nofrag = !state.nofrag; state.limit = PAGE; render(); }));
     // ブランドの出身（単一選択）
     const oc = $("originChips"); oc.innerHTML = "";
     ORIGIN_OPTS.forEach(function (o) { oc.appendChild(chip(o.label, state.origin === o.value, function () { state.origin = o.value; state.limit = PAGE; render(); })); });
@@ -759,6 +773,7 @@ const PRICE_CAPS = [
     tags.push("剤型：" + (texSel().length ? texSel().join("／") : "指定なし"));
     if (state.mek && !isBS()) tags.push("マツエク対応だけ");
     if (state.oilfree && !isBS()) tags.push("オイルフリーだけ");
+    if (state.nofrag) tags.push("香料なし");
     if (state.origin) tags.push("出身：" + (state.origin === "海外" ? "海外（韓国以外）" : state.origin));
     if (state.cap != null) tags.push("上限価格：〜" + state.cap.toLocaleString() + "円");
     $("condSummary").innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
@@ -770,7 +785,7 @@ const PRICE_CAPS = [
     const all = r.list.concat(r.pending.map(function (p) { return { p: p, hit: [], pending: true }; }));
     if (!all.length) {
       area.innerHTML = '<div class="empty-note">条件に合う製品はデータ内にありませんでした。' +
-        (texSel().length ? "剤型の選択を外すと見つかることがあります。" : "") + (state.mek && !isBS() ? "マツエク対応の絞り込みを外すと見つかることがあります（洗顔は対象外です）。" : "") + (state.oilfree && !isBS() ? "オイルフリーの絞り込みを外すと見つかることがあります（洗顔は対象外です）。" : "") + (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") +
+        (texSel().length ? "剤型の選択を外すと見つかることがあります。" : "") + (state.mek && !isBS() ? "マツエク対応の絞り込みを外すと見つかることがあります（洗顔は対象外です）。" : "") + (state.oilfree && !isBS() ? "オイルフリーの絞り込みを外すと見つかることがあります（洗顔は対象外です）。" : "") + (state.nofrag ? "「香料なし」を外すと見つかることがあります。" : "") + (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") +
         (r.on.length ? "不満点のチップを外すと、ほかの製品も表示されます。" : "") + "</div>";
       return;
     }
