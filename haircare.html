@@ -295,6 +295,11 @@
       <div class="chips" id="issueChips"></div>
       <div class="target-guide" id="issueGuide" aria-live="polite"></div>
     </fieldset>
+    <fieldset id="washFieldset">
+      <legend>洗い上がりの好み<span class="opt">シャンプーだけ・選ばなければ絞りません</span></legend>
+      <div class="chips" id="washChips"></div>
+      <p class="muted-note" style="margin:6px 0 0;font-size:12px">※ 洗浄成分の系統は、成分表で最初に出てくる洗浄成分から推定しています。実際の洗い上がりは配合全体で変わります。一般に穏やかとされる系統と、しっかり洗えるとされる系統で分けています。系統が推定できなかった製品は、どちらを選んでも表示しません。</p>
+    </fieldset>
 
     <fieldset>
       <legend>ブランドの出身</legend>
@@ -381,6 +386,7 @@
       <span class="copy-done" id="copyDone" aria-live="polite"></span>
     </div>
     <p class="sheet-attrs" id="sheetAttrs"></p>
+    <p class="sheet-origin" id="sheetWash" hidden style="margin:2px 0 4px;font-size:12.5px;color:var(--muted)"></p>
     <p class="sheet-origin" id="sheetOrigin" style="margin:4px 0 8px;font-size:12.5px;color:var(--muted)"></p>
     <div id="sheetPrices"></div>
     <ul class="full-list" id="sheetList"></ul>
@@ -530,12 +536,41 @@ const PRICE_CAPS = [
   };
 
   const PAGE = 30;
+  // 洗い上がりの好み（2026-12-19。シャンプーだけ）：成分リストで最初に出てくる洗浄成分の系統（主洗浄成分）
+  // 既存の「系統」（先頭10成分で見る _sys・_rep）とは別の判定。系統は上から順に照合し、最初に当たったものを採る
+  const W_ACYL = "(ココイル|ラウロイル|ステアロイル|ミリストイル|パルミトイル|オレオイル|カプリロイル|カプロイル|アシル|ヤシ油脂肪酸|パーム核油脂肪酸|ココ|ラウリル)";
+  const W_SALT = "(Na|K|TEA|2Na|2K|Mg|アンモニウム|AMP|NH4|Ca|ナトリウム|カリウム|トリエタノールアミン)(\\s*\\(.*\\))?$";
+  const WASH_FAMS = [
+    { id: "アミノ酸系", rx: new RegExp(W_ACYL + ".*(グルタミン酸|アスパラギン酸|メチルアラニン|アラニン|グリシン)" + W_SALT) },
+    { id: "タウリン系", rx: new RegExp(W_ACYL + ".*タウリン" + W_SALT) },
+    { id: "イセチオン酸系", rx: new RegExp(W_ACYL + ".*イセチオン酸" + W_SALT) },
+    { id: "サルコシン系", rx: new RegExp(W_ACYL + ".*サルコシン" + W_SALT) },
+    { id: "ベタイン系", rx: /^(?!ベタイン$)(?!.*トリメチル).+ベタイン$/ },   // 保湿成分の「ベタイン」単体は除く
+    { id: "スルホコハク酸系", rx: /スルホコハク酸/ },
+    { id: "硫酸系", rx: /^(?!.*(コンドロイチン|デキストラン|ヘパラン)).*(ラウ|パレス|ミレス|セチル|セテアリル|アルキル|ミリスチル|ココ|オレス|トリデセス|デセス|ラウリル).*硫酸/ },
+    { id: "オレフィン系", rx: /オレフィン|テトラデセンスルホン酸/ },
+    { id: "石けん系", rx: /石ケン素地|石けん素地|石鹸素地|^(ラウリン酸|ミリスチン酸|パルミチン酸|ステアリン酸|オレイン酸|ヤシ油脂肪酸)K$/ }
+  ];
+  const WASH_GENTLE = ["アミノ酸系", "タウリン系", "イセチオン酸系", "サルコシン系", "ベタイン系", "スルホコハク酸系"];
+  const WASH_STRONG = ["硫酸系", "オレフィン系", "石けん系"];
+  const WASH_OPTS = [
+    { value: "gentle", label: "やさしく洗いたい（頭皮が荒れやすい）", fams: WASH_GENTLE },
+    { value: "strong", label: "しっかり洗いたい（さっぱり派）", fams: WASH_STRONG }
+  ];
+  ALL.forEach(function (p) {
+    p._mainWash = null;
+    if (p.type !== "シャンプー" || !p._hasIng) return;
+    for (let i = 0; i < p.ingredients.length && !p._mainWash; i++) {
+      const n = String(p.ingredients[i]).normalize("NFKC").trim().replace(/液$/, "");   // 医薬部外品の「…液」表記もそろえる
+      for (let k = 0; k < WASH_FAMS.length; k++) if (WASH_FAMS[k].rx.test(n)) { p._mainWash = WASH_FAMS[k].id; break; }
+    }
+  });
   // 香料なし（2026-12-19）：成分が登録されていて、成分名「香料」（完全一致）がないもの
   const noFrag = function (p) {
     if (p._noFrag === undefined) p._noFrag = !!(p.ingredients && p.ingredients.length) && !p.ingredients.some(function (n) { return String(n).normalize("NFKC").trim() === "香料"; });
     return p._noFrag;
   };
-  const state = { kind: "シャンプー", current: null, issues: { "シャンプー": {}, "トリートメント": {}, "アウトバストリートメント": {} }, cap: null, origin: null, nofrag: false, salonOnly: false, query: "", limit: PAGE, plimit: PAGE };
+  const state = { kind: "シャンプー", current: null, issues: { "シャンプー": {}, "トリートメント": {}, "アウトバストリートメント": {} }, cap: null, origin: null, nofrag: false, wash: null, salonOnly: false, query: "", limit: PAGE, plimit: PAGE };
 
   const brandOf = function (p) { return [p.maker, p.series].filter(function (v) { return v; }).join(" ／ "); };
   const priceText = function (p) { const v = p.prices[0]; if (!v) return ""; return [v.price, v.volume].filter(function (x) { return x; }).join(" ／ "); };
@@ -661,12 +696,18 @@ const PRICE_CAPS = [
   };
   const onIssues = function () { return ISSUES[state.kind].filter(function (i) { return state.issues[state.kind][i.id]; }); };
 
+  const washOk = function (p) {
+    if (state.kind !== "シャンプー" || !state.wash) return true;
+    const o = WASH_OPTS.filter(function (x) { return x.value === state.wash; })[0];
+    return !!p._mainWash && o.fams.indexOf(p._mainWash) !== -1;   // 系統が推定できない製品は出さない
+  };
   const pool = function () { return ALL.filter(function (p) { return p.type === state.kind; }); };
   function results() {
     const base = pool().filter(function (p) {
       return state.current !== p._id && withinCap(p) &&
         (!state.origin || p._origin === state.origin) && (!state.salonOnly || p._salon) &&
-        (!state.nofrag || noFrag(p));   // 香料なし（成分調査中は除く）
+        (!state.nofrag || noFrag(p)) &&   // 香料なし（成分調査中は除く）
+        washOk(p);   // 洗い上がりの好み（シャンプーだけ）
     });
     const pending = base.filter(function (p) { return !p._hasIng; });
     const withIng = base.filter(function (p) { return p._hasIng; });
@@ -729,6 +770,10 @@ const PRICE_CAPS = [
     [{ label: "気にしない", value: false }, { label: "専売系のみ", value: true }].forEach(function (o) {
       sc.appendChild(chip(o.label, state.salonOnly === o.value, function () { state.salonOnly = o.value; state.limit = PAGE; render(); }));
     });
+    // 洗い上がりの好み（シャンプーのときだけ。もう一度押すと未選択に戻る）
+    $("washFieldset").hidden = state.kind !== "シャンプー";
+    const wc = $("washChips"); wc.innerHTML = "";
+    WASH_OPTS.forEach(function (o) { wc.appendChild(chip(o.label, state.wash === o.value, function () { state.wash = state.wash === o.value ? null : o.value; state.limit = PAGE; render(); })); });
     // 香料なし（全種類で使う）
     const nfc = $("nofragChips"); nfc.innerHTML = "";
     nfc.appendChild(chip("香料なし", state.nofrag, function () { state.nofrag = !state.nofrag; state.limit = PAGE; render(); }));
@@ -806,6 +851,7 @@ const PRICE_CAPS = [
     onIssues().forEach(function (i) { tags.push(i.label); });
     if (state.origin) tags.push("出身：" + (state.origin === "海外" ? "海外（韓国以外）" : state.origin));
     if (state.salonOnly) tags.push("美容室専売：専売系のみ");
+    if (state.kind === "シャンプー" && state.wash) tags.push("洗い上がり：" + (state.wash === "gentle" ? "やさしく洗いたい" : "しっかり洗いたい"));
     if (state.nofrag) tags.push("香料なし");
     if (state.cap != null) tags.push("上限価格：〜" + state.cap.toLocaleString() + "円");
     $("condSummary").innerHTML = tags.map(function (t) { return '<span class="tag">' + esc(t) + "</span>"; }).join("");
@@ -817,7 +863,7 @@ const PRICE_CAPS = [
     const all = r.list.concat(r.pending.map(function (p) { return { p: p, hit: [], pending: true }; }));
     if (!all.length) {
       area.innerHTML = '<div class="empty-note">条件に合う製品はデータ内にありませんでした。' +
-        (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") + (state.nofrag ? "「香料なし」を外すと見つかることがあります。" : "") +
+        (state.cap != null ? "上限価格を上げると見つかることがあります。" : "") + (state.nofrag ? "「香料なし」を外すと見つかることがあります。" : "") + (state.kind === "シャンプー" && state.wash ? "洗い上がりの好みを外すと見つかることがあります。" : "") +
         (r.on.length ? "不満のチップを外すと、ほかの製品も表示されます。" : "") + "</div>";
       return;
     }
@@ -886,6 +932,9 @@ const PRICE_CAPS = [
     sheetProduct = p;
     $("sheetOrigin").textContent = [p._origin && p._origin !== "不明" ? "出身：" + p._origin + "（メーカーからの目安）" : "", p._salon ? "サロン系メーカー（目安）" : ""].filter(function (x) { return x; }).join("　／　");
     $("sheetAttrs").innerHTML = attrTags(p);
+    // 主な洗浄成分（シャンプーで系統が推定できたときだけ）
+    $("sheetWash").hidden = !(p.type === "シャンプー" && p._mainWash);
+    $("sheetWash").textContent = p._mainWash ? "主な洗浄成分：" + p._mainWash + "（成分表からの推定）" : "";
     $("copyDone").textContent = "";
     $("sheetList").innerHTML = p._hasIng
       ? p.ingredients.map(function (n) {
